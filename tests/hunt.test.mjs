@@ -325,5 +325,8 @@ test('the exported Blender mesh includes each part of every cat and the hall', (
     'ghost',
   ])
     assert.ok(parts.includes(part))
-  assert.ok(existsSync('models/gallery.blend'))
+  // Editable .blend files are generated locally from these scripts.
+  for (const source of ['make.py', 'geometry.py', 'felines.py', 'waves.py', 'landscape.py'])
+    assert.ok(existsSync('models/' + source), source)
+  assert.ok(readFileSync('public/waves.mesh').length > 0)
 })
