@@ -1,0 +1,937 @@
+import './style.css'
+import { Practice } from './practice.ts'
+import { Tour } from './tour.ts'
+import { lightTitle } from './title.ts'
+import QRCode from 'qrcode'
+import cats from './cats.json'
+import { controls } from './touch.ts'
+import { intervals } from './feedback.ts'
+import { sizeFor, titles, attractions, floorTilt, type Variant } from './layout.ts'
+import { idle, lampRate, CAPACITY, HEART, REVIVE, REFILL, pounceTarget, targets } from './game.ts'
+import { Room, leader, ready, prefix } from './room.ts'
+import { Sound, type Setting } from './sound.ts'
+import type { Museum } from './scene.ts'
+
+const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+const button = (id: string) => el<HTMLButtonElement>(id)
+const text = (id: string, s: string) => {
+  if (el(id).textContent !== s) el(id).textContent = s
+}
+const show = (id: string, on: boolean) => {
+  el(id).hidden = !on
+}
+const code = el<HTMLInputElement>('code')
+const dialog = el<HTMLDialogElement>('dialog')
+const sound = new Sound()
+const tour = new Tour(sound)
+let room: Room | undefined, museum: Museum | undefined
+let practice: Practice | undefined
+let mode = '',
+  key = '',
+  wide = false,
+  drawStep = -1,
+  invite = '',
+  failure = ''
+let busy: Promise<void> | undefined
+const input = { ...idle }
+const touch = controls(input)
+const resetInput = () => {
+  practice?.resetInput()
+  room?.motion.reset()
+  touch.reset()
+  // A hidden tab may stop running timers before the next input tick.
+  if (room && !room.host && room.state.stage === 'hunt') room.sendInput(performance.now(), input)
+}
+const option = (name: string) => {
+  try {
+    return localStorage.getItem('watch-' + name) === 'on'
+  } catch {
+    return false
+  }
+}
+for (const id of ['mirror', 'economy']) {
+  const apply = (value: boolean) => {
+    button(id).setAttribute('aria-pressed', String(value))
+    if (id === 'mirror') el('controls').classList.toggle('swap', value)
+    else if (museum) museum.low = value
+  }
+  apply(option(id))
+  button(id).onclick = () => {
+    const next = button(id).getAttribute('aria-pressed') !== 'true'
+    apply(next)
+    try {
+      localStorage.setItem('watch-' + id, next ? 'on' : 'off')
+    } catch {}
+  }
+}
+function models() {
+  if (!busy)
+    busy = import('./scene.ts')
+      .then(async ({ Museum }) => {
+        const instance = new Museum(el('world'), el('effects'))
+        await instance.init()
+        museum = instance
+        instance.low = option('economy')
+        instance.radarCanvas = el<HTMLCanvasElement>('radar')
+        key = ''
+        refresh()
+      })
+      .catch((err) => {
+        console.error(err)
+        failure = 'The museum could not load. Check WebGL and reload this page.'
+        refresh()
+      })
+  return busy
+}
+function screen(name: string) {
+  if (name === mode) return
+  if (dialog.open) dialog.close()
+  mode = name
+  for (const e of document.querySelectorAll<HTMLElement>('.screen, #hud')) e.hidden = e.id !== mode
+  show('tools', name !== 'draw')
+  show('menuMusic', name === 'home')
+  if (name === 'home' && sound.settings.music) sound.unlock('menu')
+  document.body.classList.toggle('play', name === 'hud')
+  document.body.classList.toggle('spectator', !!room?.host)
+  show('backdrop', name !== 'hud')
+  el('backdrop').classList.toggle('soft', name !== 'home')
+  show('world', name === 'hud')
+  show('effects', name === 'hud')
+  wide = false
+  el('controls').classList.remove('overview')
+  drawStep = -1
+  resetInput()
+}
+let simulation: number | undefined
+function home() {
+  practice = undefined
+  document.body.classList.remove('practicing')
+  show('practiceBar', false)
+  show('practicePower', false)
+  show('practiceProgress', false)
+  show('motion', true)
+  clearInterval(simulation)
+  room?.close()
+  room = undefined
+  sound.stop()
+  museum?.reset()
+  key = ''
+  history.replaceState(null, '', location.pathname)
+  screen('home')
+}
+function entry(value = '') {
+  if (mode === 'home') sound.stop()
+  screen('entry')
+  code.value = value
+  if (!value) code.focus()
+}
+function open(host: boolean, rejoining = false) {
+  museum?.reset()
+  // A browser reload restores the seat immediately. The first new touch unlocks audio.
+  if (!rejoining) {
+    sound.unlock(host)
+    sound.note(550, 770, 0.23)
+  }
+  screen('waiting')
+  text('status', host ? 'Opening the gallery…' : 'Finding the TV…')
+  key = ''
+  if (!host) history.replaceState(null, '', location.pathname + '?room=' + code.value.toUpperCase())
+  room = new Room(host ? '' : code.value.toUpperCase(), refresh, (e) => sound.cue(e))
+  // Sample phone input and run the TV simulation independently of rendering.
+  let previous = performance.now()
+  simulation = window.setInterval(() => {
+    const now = performance.now()
+    if (host || !document.hidden) room?.update(now, Math.min(0.25, (now - previous) / 1000), input)
+    previous = now
+  }, 1000 / 60)
+  void models()
+  refresh()
+  wake()
+}
+async function wake() {
+  try {
+    if ((room || practice) && navigator.wakeLock) await navigator.wakeLock.request('screen')
+  } catch {}
+}
+function refresh() {
+  if (!room) return
+  const { state, me, host, status } = room
+  const { players, stage, round: r } = state
+  const active = players.filter((p) => p.online),
+    vols = active.filter((p) => p.volunteer)
+  if (failure || status || !museum || (!host && me < 0)) {
+    key = ''
+    screen('waiting')
+    text('status', failure || status || 'Lighting the lanterns…')
+    return
+  }
+  const newKey = [stage, state.venue, state.serial, state.reason, me, JSON.stringify(players)].join('/')
+  if (newKey === key) return
+  key = newKey
+  const canStart = ready(state),
+    captain = leader(state) === me
+  const pool =
+    vols.length === 0
+      ? 'Everyone is in the draw'
+      : vols.length + ' volunteer' + (vols.length === 1 ? '' : 's')
+  if (stage === 'lobby') {
+    if (host) {
+      screen('lobby')
+      const url = new URL(location.pathname, location.origin)
+      url.searchParams.set('room', room.code)
+      if (invite !== url.href) {
+        invite = url.href
+        QRCode.toCanvas(el<HTMLCanvasElement>('qr'), invite, {
+          margin: 3,
+          width: 420,
+          color: { dark: '#091028', light: '#fff9e9' },
+        })
+        show('localHint', ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname))
+      }
+      text('roomCode', room.code)
+      text('hallName', titles[sizeFor(active.length, state.venue)])
+      button('museumMap').setAttribute('aria-pressed', String(state.venue === 'museum'))
+      button('wavesMap').setAttribute('aria-pressed', String(state.venue === 'waves'))
+      text('count', active.length + ' / 8 players')
+      text('pool', pool)
+      el('players').innerHTML = Array.from({ length: 8 }, (_, i) => {
+        const p = players.find((p) => p.id === i)
+        if (!p) return '<div>＋ &nbsp; Open</div>'
+        const cat = cats[p.cat]
+        return (
+          '<div style="color:' +
+          cat.ring +
+          '"><img alt="" src="' +
+          museum!.photos[p.cat] +
+          '">' +
+          (p.online ? cat.name : 'Offline') +
+          '<small data-ping="' +
+          p.id +
+          '"></small>' +
+          (p.volunteer ? '<svg aria-label="Volunteer"><use href="#ghost"/></svg>' : '') +
+          '</div>'
+        )
+      }).join('')
+      text(
+        'hint',
+        canStart
+          ? 'Steal ' + active.length + ' bells or put every keeper to sleep. Keepers win at dawn.'
+          : 'Join with at least two phones to start.',
+      )
+      button('start').disabled = !canStart
+    } else {
+      screen('phone')
+      const mine = players.find((p) => p.id === me)!
+      text(
+        'player',
+        (state.venue === 'waves' ? 'Wild Waves' : 'Room ' + room.code) + ' · Player ' + (me + 1),
+      )
+      el('cats').innerHTML = cats
+        .map((cat, i) => {
+          const used = players.some((p) => p.id !== me && p.cat === i)
+          return (
+            '<button data-cat="' +
+            i +
+            '" aria-pressed="' +
+            (mine.cat === i) +
+            '" ' +
+            (used ? 'disabled' : '') +
+            '><img alt="" src="' +
+            museum!.photos[i] +
+            '">' +
+            cat.name +
+            '</button>'
+          )
+        })
+        .join('')
+      button('opt').setAttribute('aria-pressed', String(mine.volunteer))
+      text(
+        'odds',
+        pool +
+          '. ' +
+          (canStart
+            ? captain
+              ? 'You can start the hunt.'
+              : 'Waiting for the host.'
+            : 'Waiting for more players.'),
+      )
+      show('phoneStart', captain)
+      button('phoneStart').disabled = !canStart
+    }
+  } else if (r) {
+    const ghost = r.ghostId === me,
+      cat = cats[r.ghost.cat]
+    if (stage === 'draw') {
+      screen('draw')
+      text('role', 'Who will haunt?')
+      text('advice', pool)
+    } else if (stage === 'hunt') {
+      screen('hud')
+      show('controls', !host)
+      show('pauseBtn', host)
+      show('identity', host || ghost)
+      text('identity', ghost ? 'You’re the ghost' : titles[r.variant])
+      el('controls').classList.toggle('hunter', ghost)
+      if (ghost)
+        attractions.forEach((name, i) =>
+          tricks[i].setAttribute(
+            'aria-label',
+            r.variant === 'waves' ? 'Haunt ' + name : 'Rattle exhibit ' + (i + 1),
+          ),
+        )
+      for (const id of ['pounce', 'dash', 'blackout', 'tricks']) show(id, ghost)
+      for (const id of ['aim', 'focus', 'targeting', 'lamp']) show(id, !ghost)
+      show('meow', false)
+      show('map', !host && !ghost)
+      text('mapText', wide ? 'Close map' : 'Map')
+      show('radar', !wide)
+    } else {
+      screen('roundOver')
+      const paused = stage === 'paused'
+      text('summary', paused ? 'Whisker Watch' : cat.name + ' was the ghost')
+      text('result', paused ? 'Hunt paused' : r.win ? 'Keepers win!' : 'Ghost wins!')
+      text('reason', paused ? state.reason : r.result)
+      text('again', paused ? 'Resume' : 'Play again')
+      show('again', paused ? host : host || captain)
+      button('again').disabled = paused ? state.reason.startsWith('Waiting') : !canStart
+      show('returnLobby', host)
+      show('endExit', !host)
+      show('endOpt', !host && !paused)
+      button('endOpt').setAttribute('aria-pressed', String(!!players.find((p) => p.id === me)?.volunteer))
+    }
+  }
+}
+function draw() {
+  if (!room || !museum || !room.state.round) return
+  const { state, me, host } = room,
+    r = state.round!
+  const reveal = state.delay <= 1.62
+  const step = reveal ? 19 : Math.floor(9 * (3.6 - state.delay))
+  if (step === drawStep) return
+  drawStep = step
+  const pool = state.players.filter((p) => p.volunteer)
+  const list = pool.length ? pool : state.players
+  const winner = cats[r.ghost.cat]
+  const who = host ? r.ghost.cat : (state.players.find((p) => p.id === me)?.cat ?? 0)
+  el<HTMLImageElement>('drawFace').src = museum.photos[reveal ? who : (list[step % list.length]?.cat ?? 0)]
+  if (!reveal) {
+    sound.note(450 + step * 32, 330, 0.104, 0, 0.068, 'triangle')
+    sound.note(1460 + step * 24, 1270, 0.073, 0, 0.03)
+    return
+  }
+  const ghost = me === r.ghostId
+  text('role', host ? winner.name + ' haunts!' : ghost ? 'You’re the ghost!' : 'You’re a keeper!')
+  text(
+    'advice',
+    host
+      ? 'Keepers win at sunrise. The ghost needs ' + r.goal + ' bells.'
+      : ghost
+        ? 'Sneak close and tap Pounce. Steal ' + r.goal + ' bells.'
+        : 'Light the ghost. Wake your friends.',
+  )
+  sound.cue({ kind: ghost || host ? 'bell' : 'revive' }, false)
+}
+const tricks = targets.map((_, i) => {
+  const target = document.createElement('button')
+  const door = i >= 4
+  target.setAttribute('aria-label', door ? 'Slam gate ' + (i - 3) : 'Rattle exhibit ' + (i + 1))
+  target.innerHTML = '<svg><use href="#' + (door ? 'bars' : 'haunt') + '"/></svg>'
+  target.className = door ? 'gate' : 'rattle'
+  target.onclick = () => {
+    input.trick = i
+  }
+  el('tricks').appendChild(target)
+  return target
+})
+function cooldown(action: 'pounce' | 'blackout' | 'dash' | 'meow', seconds: number, blocked = false) {
+  const node = button(action),
+    label = node.querySelector('b')!
+  const name = action[0].toUpperCase() + action.slice(1)
+  const value = seconds > 0 ? seconds.toFixed(1) : name
+  if (label.textContent !== value) label.textContent = value
+  node.disabled = blocked || seconds > 0
+}
+let qualityAt = 0
+function quality(now: number) {
+  if (!room || now < qualityAt) return
+  qualityAt = now + 450
+  const status = room.quality
+  text('connection', status?.label() ?? '')
+  el('connection').classList.toggle('poor', !!status?.quality)
+  for (const badge of document.querySelectorAll<HTMLElement>('[data-ping]')) {
+    const net = room.clients.get(Number(badge.dataset.ping))?.net
+    badge.textContent = net?.rtt ? Math.round(net.rtt) + ' ms' : ''
+  }
+}
+function pulse(now: number) {
+  const fx = sound.feedback,
+    node = el('edgePulse')
+  if (!fx.enabled || !fx.edge) {
+    node.style.opacity = '0'
+    return
+  }
+  const fear = practice?.cat.fear ?? room?.state.round?.keepers.find((k) => k.id === room?.me)?.fear ?? 0
+  const hazard = fx.signal === 'scare' || fx.signal === 'proximity'
+  const period = fx.signal === 'proximity' ? intervals[fear] : Math.max(230, fx.until - fx.edge)
+  const level = period ? Math.max(0, 1 - (now - fx.edge) / period) : 0
+  const color = hazard
+    ? fear > 3 || fx.signal === 'scare'
+      ? '#ff665b'
+      : '#ffc66b'
+    : fx.signal === 'storm'
+      ? '#a4ccff'
+      : '#6affd3'
+  const shadow = 'inset 0 0 26px 5px ' + color
+  if (node.dataset.color !== color) {
+    node.style.boxShadow = shadow
+    node.dataset.color = color
+  }
+  node.style.opacity = matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? '0'
+    : String(level * level * 0.85)
+}
+function hunt(now: number) {
+  if (!room || !museum || !room.state.round) return
+  const { state, me, host } = room,
+    r = state.round!
+  const ghost = me === r.ghostId,
+    sec = Math.ceil(r.time)
+  text('clock', Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'))
+  text('keepers', 'Bells  ' + r.bells + '/' + r.goal)
+  text('haunted', '♥'.repeat(r.hearts) + '♡'.repeat(r.maxHearts - r.hearts))
+  el('haunted').setAttribute('aria-label', 'Ghost hearts remaining ' + r.hearts)
+  el('clock').classList.toggle('urgent', r.time <= 30)
+  const k = r.keepers.find((p) => p.id === me)
+  const sleeping = !!k?.down
+  const caught = r.victim >= 0
+  const victim = r.keepers.find((p) => p.id === r.victim)
+  const grab = Math.max(0, r.hold - r.grab).toFixed(1)
+  const asleep = r.keepers.filter((p) => p.online && p.down)
+  const percent = (v: number) => Math.min(100, Math.ceil(v * 100)) + '%'
+  let meter = 'Ghost health',
+    fill = (r.hearts - r.exposure / HEART) / r.maxHearts
+  let goal = r.lastStand
+    ? 'Last keeper! Shine on a sleeping cat'
+    : r.time <= 30
+      ? 'Hold on until sunrise!'
+      : 'Stay together · Keep your lights ready'
+  if (asleep.length)
+    goal = (r.lastStand ? 'Last keeper · ' : '') + 'Wake ' + cats[asleep[0].cat].name + ' with your light'
+  if (asleep.length === 1 && asleep[0].wake) goal = 'Waking up in ' + asleep[0].wake.toFixed(1) + 's'
+  if (r.dark) goal = 'Lights out!'
+  if (r.escape) goal = 'Ghost protected · ' + r.escape.toFixed(1) + 's'
+  if (victim) goal = cats[victim.cat].name + ' grabbed! · ' + grab + 's'
+  if (ghost) {
+    const target = pounceTarget(r)
+    const ready = !!target && !r.escape && !r.pounce && !r.lit && !caught
+    button('pounce').classList.toggle('ready', ready)
+    goal = ready
+      ? 'Pounce on ' + cats[target.cat].name + '!'
+      : r.escape
+        ? 'Protected · Dash away!'
+        : r.lit
+          ? 'In the light · Get away!'
+          : victim
+            ? 'Grabbing ' + cats[victim.cat].name + ' · ' + grab + 's'
+            : r.trick
+              ? 'Tricks ready in ' + Math.ceil(r.trick) + 's'
+              : r.variant === 'waves'
+                ? 'Tap a ride to haunt it or a gate to slam it'
+                : 'Tap a display to rattle it or a gate to slam it'
+    for (const action of ['pounce', 'dash', 'blackout'] as const) {
+      const cd = action === 'pounce' ? Math.max(r.pounce, r.escape) : r[action]
+      cooldown(action, cd, action === 'pounce' ? !ready : action === 'blackout' && caught)
+    }
+  }
+  if (k) {
+    const awake = !sleeping
+    for (const id of ['targeting', 'aim', 'focus', 'lamp']) show(id, awake)
+    show('meow', sleeping)
+    if (sleeping !== el('controls').classList.contains('asleep')) {
+      resetInput()
+      el('controls').classList.toggle('asleep', sleeping)
+    }
+    if (sleeping) {
+      cooldown('meow', k.meow)
+      meter = 'Revival · ' + percent(k.revive / REVIVE)
+      fill = k.revive / REVIVE
+      goal = k.wake
+        ? 'Waking up in ' + k.wake.toFixed(1) + 's'
+        : k.revive
+          ? 'Your friends are waking you!'
+          : 'Float nearby · Meow for help'
+    } else {
+      fill = k.battery / CAPACITY
+      meter = 'Battery  ' + percent(fill)
+      const off = room.motion.lampOff(k, input)
+      const blocked = !!k.out || !k.battery || k.caught || !k.online
+      touch.light(off, blocked)
+      button('lamp').setAttribute('aria-pressed', String(!off))
+      const label = button('lamp').querySelector('b')!,
+        value = k.out ? 'Out' : !k.battery ? 'Empty' : off ? 'Light on' : 'Light off'
+      if (label.textContent !== value) label.textContent = value
+      button('lamp').disabled = blocked
+      if (!asleep.length && !victim && !r.dark && !r.escape)
+        goal =
+          k.fear >= 4
+            ? 'Very close! Aim your light'
+            : k.fear
+              ? 'Ghost nearby · Warn your team'
+              : 'Shine on the ghost or survive till dawn'
+      if (k.safe) goal = 'Protected · ' + k.safe.toFixed(1) + 's'
+      if (k.battery < 7) goal = 'Follow the mint arrow to recharge'
+      if (off && k.battery > 0) goal = 'Light off · Saving battery'
+      if (k.refill) goal = 'Recharging · ' + percent(k.refill / REFILL)
+      if (k.out) goal = 'Light disabled · ' + k.out.toFixed(1) + 's'
+      if (k.caught) goal = 'Grabbed! · ' + grab + 's'
+    }
+  }
+  if (victim && (!k || k.caught)) {
+    meter = 'Pounce'
+    fill = r.grab / r.hold
+  }
+  text('meterText', meter)
+  el('bar').style.width = percent(fill)
+  el('bar').classList.toggle('alert', !!victim || fill < 0.22)
+  text('mission', goal)
+  pulse(now)
+  museum.lastPulse = sound.feedback.signal === 'proximity' ? sound.feedback.edge : 0
+  const drawView = host ? r : room.motion.project(r, me, input, now, Math.max(0, now - room.lastContact))
+  museum.draw(drawView, me, wide, state.serial, now)
+  if (ghost)
+    tricks.forEach((btn, i) => {
+      const p = museum!.hotspots[i]
+      btn.style.left = p.x + 'px'
+      btn.style.top = p.y + 'px'
+      btn.disabled = !!(r.trick || r.effectTime || caught)
+    })
+}
+function frame(now: number) {
+  requestAnimationFrame(frame)
+
+  if (!room) {
+    if (practice && museum && mode === 'hud' && !dialog.open && !document.hidden) {
+      practice.step(now, input, (e) => sound.cue(e))
+      const { cat, state, unlimited } = practice
+      const busy = practice.busy
+      show('practicePower', !busy)
+      show('practiceTrail', practice.following)
+      if (practice.following) {
+        text('practiceRange', practice.gap.toFixed(2) + ' away · Fear ' + cat.fear + '/5')
+        el('practiceRange').classList.toggle('near', cat.fear >= 4)
+      }
+      button('practicePounce').classList.toggle(
+        'inReach',
+        practice.following && !!pounceTarget(state.round),
+      )
+      show('practiceProgress', busy)
+      if (busy)
+        text(
+          'practiceProgress',
+          cat.caught
+            ? 'Grabbed! · ' + Math.max(0, state.round.hold - state.round.grab).toFixed(1) + 's'
+            : 'Asleep · Waking in ' + Math.ceil(cat.wake) + 's',
+        )
+      for (const id of ['practicePounce', 'practiceScare']) button(id).disabled = busy
+      practiceCat.disabled = busy
+      button('practiceMeow').disabled = cat.caught || cat.meow > 0
+      for (const id of ['targeting', 'aim', 'focus', 'lamp']) show(id, !busy)
+      show('motion', !cat.caught)
+      const empty = cat.battery <= 0
+      const lens = cat.dim ? 'Off' : cat.focus ? 'Focus' : 'Wide'
+      const left = Math.ceil(cat.battery / lampRate(cat))
+      text(
+        'practiceLevel',
+        cat.refill ? 'Charging…' : empty ? 'Empty' : lens + ' · ' + (unlimited ? '∞' : left + 's'),
+      )
+      el('practiceFill').style.width = (100 * cat.battery) / CAPACITY + '%'
+      el('practiceFill').classList.toggle('low', cat.battery <= 6)
+      button('practiceRefill').disabled = unlimited || cat.battery === CAPACITY
+      touch.light(cat.dim, empty || busy)
+      button('lamp').disabled = empty || busy
+      button('lamp').setAttribute('aria-pressed', String(!cat.dim && !empty))
+      const lamp = button('lamp').querySelector('b')!
+      const label = empty ? 'Empty' : cat.dim ? 'Light on' : 'Light off'
+      if (lamp.textContent !== label) lamp.textContent = label
+      sound.update(state, 0, now)
+      sound.feedback.update(cat.fear, now, true)
+      pulse(now)
+      museum.lastPulse = sound.feedback.edge
+      museum.draw(state.round, 0, wide, state.serial, now, practice.closeUp)
+    }
+    if (tour.playing) tour.frame()
+    if (mode === 'home' && !dialog.open) {
+      lightTitle(now)
+      paintMusic()
+    }
+    return
+  }
+  sound.update(room.state, room.me, now, now - room.lastContact)
+  quality(now)
+  if (mode === 'draw') draw()
+  if (mode === 'hud' && (!dialog.open || room.host)) hunt(now)
+}
+window.addEventListener('orientationchange', resetInput)
+function popup(id: string) {
+  for (const k of ['guide', 'preferences', 'confirm', 'studio', 'listening']) show(k, k === id)
+  resetInput()
+  show('phoneMenu', id === 'preferences' && mode === 'hud' && !!room && !room.host)
+  show('mirror', !room?.host)
+  show('vibrationNote', !room?.host)
+  document.querySelector<HTMLButtonElement>('[data-setting="music"]')!.hidden = !!room && !room.host
+  document.querySelector<HTMLButtonElement>('[data-setting="buzz"]')!.hidden = !!room?.host
+  if (!dialog.open) dialog.showModal()
+}
+button('dismiss').onclick = button('stay').onclick = button('stayMenu').onclick = () => dialog.close()
+button('leave').onclick = () => popup('confirm')
+button('soundRoom').onclick = () => {
+  popup('listening')
+  sound.stop()
+  tour.play()
+}
+dialog.addEventListener('close', () => {
+  if (el('listening').hidden) return
+  tour.stop()
+  if (mode === 'home' && sound.settings.music) sound.unlock('menu')
+})
+button('rules').onclick = () => popup('guide')
+button('meet').onclick = async () => {
+  popup('studio')
+  show('catTools', false)
+  show('portraitStatus', true)
+  text('portraitStatus', 'Getting the cats ready…')
+  const [{ studio }] = await Promise.all([import('./studio.ts'), models()])
+  if (!dialog.open || el('studio').hidden) return
+  if (!museum) {
+    text('portraitStatus', failure)
+    return
+  }
+  show('portraitStatus', false)
+  show('catTools', true)
+  studio(museum, dialog)
+}
+button('settings').onclick = () => popup('preferences')
+button('fullscreen').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {}
+}
+if (!document.fullscreenEnabled) show('fullscreen', false)
+// A music preference alone doesn't mean the browser has allowed playback.
+const musicButton = button('menuMusic')
+function paintMusic() {
+  const playing = sound.menuPlaying
+  if (musicButton.getAttribute('aria-pressed') === String(playing)) return
+  const action = playing ? 'Mute music' : 'Play music'
+  musicButton.setAttribute('aria-pressed', String(playing))
+  musicButton.setAttribute('aria-label', action)
+  musicButton.title = action
+  text('musicAction', action)
+}
+musicButton.onclick = () => {
+  const playing = sound.menuPlaying
+  sound.unlock('menu')
+  if (playing || !sound.settings.music) sound.toggle('music')
+  document
+    .querySelector('[data-setting="music"]')!
+    .setAttribute('aria-pressed', String(sound.settings.music))
+  paintMusic()
+}
+for (const control of document.querySelectorAll<HTMLButtonElement>('[data-setting]')) {
+  const setting = control.dataset.setting as Setting
+  const paint = () => control.setAttribute('aria-pressed', String(sound.settings[setting]))
+  control.onclick = () => {
+    sound.unlock(mode === 'home' ? 'menu' : !!room?.host)
+    sound.toggle(setting)
+    paint()
+  }
+  paint()
+  if (setting === 'buzz' && !navigator.vibrate) {
+    control.firstChild!.textContent = 'Visual warnings'
+    text('vibrationNote', 'Vibration is unavailable on this device.')
+  }
+}
+for (const back of document.querySelectorAll<HTMLButtonElement>('[data-back]')) back.onclick = home
+const practiceCat = el<HTMLSelectElement>('practiceCat')
+const practiceMap = el<HTMLSelectElement>('practiceMap')
+for (const [i, cat] of cats.entries()) practiceCat.add(new Option(cat.name, String(i)))
+practiceCat.selectedIndex = cats.findIndex((cat) => cat.name === 'Mochi')
+
+function newPractice() {
+  practice = new Practice(practiceCat.selectedIndex, practiceMap.value as Variant)
+  practice.unlimited = button('practiceUnlimited').getAttribute('aria-pressed') === 'true'
+  museum?.reset()
+  resetInput()
+  sound.feedback.cancel()
+  button('practiceZoom').setAttribute('aria-pressed', 'false')
+  paintFollow()
+  if (wide) button('map').click()
+}
+button('practice').onclick = async () => {
+  sound.stop()
+  sound.unlock(true)
+  screen('waiting')
+  text('status', 'Lighting the lanterns…')
+  newPractice()
+  const session = practice
+  await models()
+  if (!session || session !== practice) return
+  if (!museum) {
+    text('status', failure)
+    return
+  }
+  screen('hud')
+  document.body.classList.add('practicing')
+  show('practicePower', true)
+  el('controls').classList.remove('hunter', 'asleep')
+  for (const id of ['controls', 'aim', 'focus', 'targeting', 'lamp', 'practiceBar', 'map', 'radar'])
+    show(id, true)
+  for (const id of ['pauseBtn', 'identity', 'pounce', 'dash', 'blackout', 'tricks', 'meow']) show(id, false)
+  button('lamp').disabled = false
+  touch.light(false, false)
+  text('mapText', 'Map')
+  text(
+    'mission',
+    matchMedia('(pointer: fine)').matches
+      ? 'WASD / arrows to move · Mouse to aim · Space to focus · F for light'
+      : 'Practice · Move and aim with your thumbs',
+  )
+  wake()
+}
+practiceCat.onchange = () => {
+  practiceCat.blur()
+  if (practice) practice.cat.cat = practiceCat.selectedIndex
+}
+practiceMap.onchange = () => {
+  practiceMap.blur()
+  if (practice) newPractice()
+}
+button('practiceZoom').onclick = () => {
+  if (!practice) return
+  if (wide) button('map').click()
+  practice.closeUp = !practice.closeUp
+  if (practice.closeUp && !practice.busy) practice.cat.a = Math.PI / 2
+  button('practiceZoom').setAttribute('aria-pressed', String(practice.closeUp))
+}
+button('practiceRefill').onclick = () => {
+  practice?.recharge()
+  sound.cue({ kind: 'charge' })
+}
+button('practiceUnlimited').onclick = () => {
+  if (!practice) return
+  practice.unlimited = !practice.unlimited
+  if (practice.unlimited) practice.recharge()
+  button('practiceUnlimited').setAttribute('aria-pressed', String(practice.unlimited))
+}
+function paintFollow() {
+  button('practiceFollow').setAttribute('aria-pressed', String(!!practice?.following))
+  button('practiceHold').setAttribute('aria-pressed', String(!!practice?.holding))
+  text('practiceHold', practice?.holding ? 'Resume' : 'Hold')
+  show('practiceTrail', !!practice?.following)
+}
+button('practiceFollow').onclick = () => {
+  practice?.toggleFollow()
+  paintFollow()
+}
+button('practiceHold').onclick = () => {
+  if (!practice?.following) return
+  practice.holding = !practice.holding
+  paintFollow()
+}
+button('practicePounce').onclick = () => {
+  if (!practice || practice.busy) return
+  if (wide) button('map').click()
+  resetInput()
+  practice.pounce((event) => sound.cue(event))
+  paintFollow()
+  sound.feedback.play('scare', performance.now())
+}
+button('practiceMeow').onclick = () => {
+  if (practice?.cat.down) input.meow = true
+  else sound.cue({ kind: 'meow' })
+  sound.feedback.play('meow', performance.now())
+}
+button('practiceScare').onclick = () => {
+  if (!practice) return
+  practice.scare()
+  museum?.startle(practice.cat.cat)
+  sound.cue({ kind: 'pounce' })
+  sound.cue({ kind: 'scare' })
+  sound.feedback.play('scare', performance.now())
+}
+
+window.addEventListener('keyup', (e) => practice?.keys.delete(e.key.toLowerCase()))
+window.addEventListener('pointermove', (e) => {
+  if (
+    !practice ||
+    !museum?.anchor ||
+    e.pointerType !== 'mouse' ||
+    e.buttons ||
+    dialog.open ||
+    mode !== 'hud'
+  )
+    return
+  if ((e.target as HTMLElement).closest('button,select,#practiceBar')) return
+  const { x, y, width } = museum.anchor
+  const tilt = floorTilt(wide)
+  const dx = e.clientX - innerWidth / 2 - ((practice.cat.x - x) * innerWidth) / width
+  const dy = e.clientY - innerHeight / 2 - ((practice.cat.y - y) * tilt * innerWidth) / width
+  if (Math.hypot(dx, dy) > 10) practice.aim(Math.atan2(dy, dx * tilt))
+})
+button('host').onclick = () => open(true)
+button('join').onclick = () => entry()
+el('entryForm').onsubmit = (e) => {
+  e.preventDefault()
+  open(false)
+}
+el('cats').onclick = (e) => {
+  const data = (e.target as HTMLElement).closest('button')?.dataset.cat
+  if (data) room?.do({ type: 'cat', cat: Number(data) })
+}
+for (const id of ['opt', 'endOpt'])
+  button(id).onclick = () =>
+    room?.do({ type: 'volunteer', yes: button(id).getAttribute('aria-pressed') !== 'true' })
+button('link').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(invite)
+    text('link', 'Link copied')
+  } catch {
+    window.prompt('Invite link', invite)
+  }
+  setTimeout(() => text('link', 'Copy invite link'), 2000)
+}
+button('museumMap').onclick = () => room?.chooseVenue('museum')
+button('wavesMap').onclick = () => room?.chooseVenue('waves')
+button('start').onclick = () => room?.start()
+button('phoneStart').onclick = () => room?.do({ type: 'start' })
+button('pauseBtn').onclick = () => room?.pause()
+button('returnLobby').onclick = () => room?.lobby()
+button('again').onclick = () => {
+  if (room?.state.stage === 'paused') room.pause()
+  else if (room?.host) room.start()
+  else room?.do({ type: 'start' })
+}
+button('map').onclick = () => {
+  wide = !wide
+  el('controls').classList.toggle('overview', wide)
+  show('radar', !wide)
+  text('mapText', wide ? 'Close map' : 'Map')
+}
+window.addEventListener('blur', resetInput)
+window.addEventListener('keydown', (e) => {
+  if (dialog.open) return
+  if (
+    mode !== 'hud' &&
+    mode !== 'draw' &&
+    mode !== 'entry' &&
+    ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(e.key)
+  ) {
+    const items = [...document.querySelectorAll<HTMLButtonElement>('.screen:not([hidden]) button')].filter(
+      (b) => !b.disabled && b.offsetWidth,
+    )
+    if (items.length) {
+      const i = items.indexOf(document.activeElement as HTMLButtonElement)
+      if (e.key === 'Enter') {
+        if (i < 0 && document.activeElement === document.body) {
+          e.preventDefault()
+          items[0].click()
+        }
+      } else {
+        e.preventDefault()
+        items[
+          i < 0
+            ? 0
+            : (i + items.length + (['ArrowUp', 'ArrowLeft'].includes(e.key) ? -1 : 1)) % items.length
+        ].focus()
+      }
+    }
+  }
+  if (practice && mode === 'hud') {
+    if (e.target instanceof HTMLSelectElement) return
+    const key = e.key.toLowerCase()
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+      e.preventDefault()
+      practice.keys.add(key)
+    } else {
+      const shortcuts: Record<string, string> = {
+        ' ': 'focus',
+        f: 'lamp',
+        m: 'practiceMeow',
+        r: 'practiceScare',
+        p: 'practicePounce',
+        g: 'practiceFollow',
+        h: 'practiceHold',
+        z: 'practiceZoom',
+        escape: 'practiceExit',
+      }
+      if (Object.hasOwn(shortcuts, key)) {
+        e.preventDefault()
+        if (!e.repeat) button(shortcuts[key]).click()
+      }
+    }
+    return
+  }
+  if (!room?.host) return
+  if (e.key.toLowerCase() === 'p') room.pause()
+  if (e.key === 'Escape' && room.state.stage === 'hunt') room.pause()
+})
+document.addEventListener('visibilitychange', () => {
+  resetInput()
+  if (!document.hidden) wake()
+  else if (room?.host && room.state.stage === 'hunt') room.pause()
+})
+window.addEventListener('contextmenu', (e) => {
+  if (mode === 'hud') e.preventDefault()
+})
+document.addEventListener(
+  'click',
+  (e) => {
+    const b = (e.target as HTMLElement).closest('button')
+    if (b === musicButton || b?.id === 'soundRoom' || b?.closest('#listening') || tour.playing) return
+    // A click or tap can unlock audio after a blocked autoplay attempt.
+    if (
+      mode === 'home' &&
+      b?.id !== 'practice' &&
+      b?.id !== 'join' &&
+      b?.id !== 'host' &&
+      (!dialog.open || el('listening').hidden)
+    )
+      sound.unlock('menu')
+    if (!b) return
+    if (room) sound.unlock(room.host)
+    if (mode === 'hud' || b.id === 'host') return
+    if (!room && mode !== 'home' && !practice) sound.unlock(false)
+    sound.note(523, 523, 0.18, 0, 0.037)
+    sound.note(784, 784, 0.28, 0.049, 0.022)
+  },
+  true,
+)
+code.onpaste = (e) => {
+  const raw = e.clipboardData?.getData('text') ?? ''
+  const value = raw.match(/[?#&](?:room|join)=([a-z0-9]{6})\b/i)?.[1] ?? raw.replace(/[\s-]/g, '')
+  if (/^[a-z0-9]{6}$/i.test(value)) {
+    e.preventDefault()
+    code.value = value.toUpperCase()
+  }
+}
+window.addEventListener(
+  'pointerdown',
+  () => {
+    if ((room || practice) && (!sound.fx || sound.context?.state !== 'running'))
+      sound.unlock(practice ? true : room!.host)
+  },
+  true,
+)
+const query =
+  new URLSearchParams(location.search).get('room') ||
+  new URLSearchParams(location.hash.slice(1)).get('join')
+if (query && /^[A-Z0-9]{6}$/i.test(query)) {
+  entry(query.toUpperCase())
+  let saved = false
+  try {
+    saved = !!sessionStorage.getItem(prefix + code.value)
+  } catch {}
+  if (saved) open(false, true)
+} else screen('home')
+requestAnimationFrame(frame)

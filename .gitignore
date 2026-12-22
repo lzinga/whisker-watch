@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.blend1
+__pycache__/
+*.log
+.test/
+
+# Local reference files and generated previews
+.codex-attachments/
+previews/
+models/*.blend
+*.jpg
+*.jpeg
+*.heic
+.env
+.env.*

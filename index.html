@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <meta name="theme-color" content="#0a1026" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="icon" href="./moon.svg" />
+    <title>Whisker Watch</title>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="equalizer" viewBox="0 0 24 24">
+        <path d="M3 10v4m4.5-9v14M12 2v20m4.5-15v10M21 9v6" />
+      </symbol>
+      <symbol id="waves" viewBox="0 0 24 24">
+        <path d="M2 6q3 3 7 0t7 0q3 3 6 0M2 12q3 3 7 0t7 0q3 3 6 0M2 18q3 3 7 0t7 0q3 3 6 0" />
+      </symbol>
+      <symbol id="train" viewBox="0 0 24 24">
+        <path d="M2 6h3l2 9h12l3-7H6m2-5 3 5m4-5 3 5" />
+        <circle cx="9" cy="19" r="1.6" />
+        <circle cx="18" cy="19" r="1.6" />
+      </symbol>
+      <symbol id="tv" viewBox="0 0 24 24">
+        <rect x="2" y="3.7" width="20" height="14" rx="2.4" />
+        <path d="M8 21h8M12 18v3" />
+      </symbol>
+      <symbol id="mobile" viewBox="0 0 24 24">
+        <rect x="5.5" y="1.6" width="13" height="20.8" rx="2.4" />
+        <path d="M10.5 5h3M11.5 19h1" />
+      </symbol>
+      <symbol id="book" viewBox="0 0 24 24">
+        <path d="M12 6q-4-3-10-1v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14" />
+      </symbol>
+      <symbol id="ears" viewBox="0 0 24 24">
+        <path d="M3 12V3l5 4q4-1.5 8 0l5-4v9c3 12-21 12-18 0Z" />
+        <path d="M8 12v1m8-1v1m-5 2h2l-1 1Z" />
+      </symbol>
+      <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+      <symbol id="exit" viewBox="0 0 24 24"><path d="M19 12H4m7-7-7 7 7 7" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24">
+        <path
+          d="M9 3H4a1 1 0 0 0-1 1v5m12-6h5a1 1 0 0 1 1 1v5M3 15v5a1 1 0 0 0 1 1h5m6 0h5a1 1 0 0 0 1-1v-5"
+        />
+      </symbol>
+      <symbol id="options" viewBox="0 0 24 24">
+        <path d="M4 6h4m5 0h7M4 12h10m5 0h1M4 18h2m5 0h9" />
+        <circle cx="10.5" cy="6" r="2.2" />
+        <circle cx="16.5" cy="12" r="2.2" />
+        <circle cx="8.5" cy="18" r="2.2" />
+      </symbol>
+      <symbol id="ghost" viewBox="0 0 24 24">
+        <path d="M4 21V11a8 8 0 0 1 16 0v10l-4-2-4 2-4-2Z" />
+        <path d="M9.5 10v1m5-1v1" />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4" /></symbol>
+      <symbol id="beam" viewBox="0 0 24 24">
+        <path d="m5 11 6 6-6 6-5-5zM5 11l1-4 9 9-4 1M11 5l2-3m3 6 4-4m-1 9 4-2" />
+      </symbol>
+      <symbol id="bars" viewBox="0 0 24 24">
+        <path d="M4 5v15m5-15v15m6-15v15m5-15v15M2 8h20M2 17h20" />
+      </symbol>
+      <symbol id="haunt" viewBox="0 0 24 24">
+        <path d="M8 5l-4 4 4 3-4 3 4 4m8-14 4 4-4 3 4 3-4 4M12 5v9m0 4v1" />
+      </symbol>
+      <symbol id="moon" viewBox="0 0 24 24"><path d="M20 14a9 9 0 1 1-10-11 8 8 0 0 0 10 11Z" /></symbol>
+      <symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8L21 9h-8Z" /></symbol>
+      <symbol id="arrows" viewBox="0 0 24 24">
+        <path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" />
+      </symbol>
+      <symbol id="target" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <path d="M2 12h5m10 0h5M12 2v5m0 10v5" />
+      </symbol>
+    </svg>
+    <div id="backdrop"><canvas id="menuLight" aria-hidden="true"></canvas></div>
+    <canvas id="world" hidden></canvas>
+    <canvas id="effects" hidden></canvas>
+    <nav id="tools">
+      <button id="menuMusic" aria-label="Play music" class="circle" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 17V5l12-2v12M9 9l12-2" />
+          <ellipse cx="5.7" cy="17.8" rx="3.3" ry="2.6" />
+          <ellipse cx="17.7" cy="15.8" rx="3.3" ry="2.6" />
+        </svg>
+        <span id="musicAction">Play music</span>
+      </button>
+      <button id="settings" aria-label="Settings" class="circle">
+        <svg><use href="#options" /></svg>
+      </button>
+      <button id="fullscreen" aria-label="Toggle fullscreen" class="circle">
+        <svg><use href="#expand" /></svg>
+      </button>
+    </nav>
+    <main id="home" class="screen">
+      <button id="soundRoom">
+        <svg><use href="#equalizer" /></svg>Sound room
+      </button>
+      <div class="titleMenu">
+        <div class="crest"><i></i><img src="./moon.svg" alt="" /><i></i></div>
+        <h1>Whisker<br /><span>Watch</span></h1>
+        <p class="tag">Lights Out · 2–8 players</p>
+        <div class="actions">
+          <button class="main gold" id="host">
+            <svg><use href="#tv" /></svg>Host on TV<svg><use href="#next" /></svg>
+          </button>
+          <button class="main" id="join">
+            <svg><use href="#mobile" /></svg>Join on Phone<svg><use href="#next" /></svg>
+          </button>
+          <button class="main" id="practice">
+            <svg><use href="#beam" /></svg>Practice<svg><use href="#next" /></svg>
+          </button>
+          <div class="more">
+            <button id="rules" class="quiet">
+              <svg><use href="#book" /></svg>How to play</button
+            ><button id="meet" class="quiet">
+              <svg><use href="#ears" /></svg>Meet the cats
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+    <section class="screen center" id="entry" hidden>
+      <form id="entryForm" class="panel compact">
+        <div class="eyebrow">Whisker Watch</div>
+        <h2>Join a room</h2>
+        <label for="code">Enter the six characters on the TV</label>
+        <input
+          id="code"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="6"
+          placeholder="ABC123"
+          required
+          pattern="[a-zA-Z0-9]{6}"
+          autocapitalize="characters"
+        />
+        <button class="main gold">Join lobby</button>
+        <button type="button" class="quiet" data-back>Back to menu</button>
+      </form>
+    </section>
+    <section class="screen center" id="waiting" hidden>
+      <div class="panel compact">
+        <div class="eyebrow">Whisker Watch</div>
+        <h2 id="status" role="status"></h2>
+        <button class="quiet" data-back>Back to menu</button>
+      </div>
+    </section>
+    <section class="screen center" id="lobby" hidden>
+      <div class="panel tvRoom">
+        <div class="invite">
+          <div class="eyebrow">Scan to join</div>
+          <canvas id="qr"></canvas>
+          <strong id="roomCode"></strong>
+          <button id="link" class="quiet">Copy invite link</button>
+          <small id="localHint" hidden>For phones, open the Network URL on this TV first.</small>
+        </div>
+        <div class="party">
+          <div class="venues" role="group" aria-label="Choose map">
+            <button id="museumMap" aria-pressed="true">Museum</button>
+            <button id="wavesMap" aria-pressed="false">Wild Waves</button>
+          </div>
+          <h2 id="hallName">Lights Out</h2>
+          <div class="row"><span id="count"></span><span id="pool"></span></div>
+          <div id="players"></div>
+          <small id="hint"></small>
+          <button class="main gold" id="start">Start hunt</button>
+          <button class="quiet" data-back>Close room</button>
+        </div>
+      </div>
+    </section>
+    <section class="screen center" id="phone" hidden>
+      <div class="panel chooser">
+        <div>
+          <div class="eyebrow" id="player"></div>
+          <h2>Pick a cat</h2>
+          <div id="cats"></div>
+        </div>
+        <div class="choice">
+          <button id="opt" aria-pressed="false">
+            <svg><use href="#ghost" /></svg>Volunteer as ghost<span></span>
+          </button>
+          <small id="odds"></small>
+          <button class="main gold" id="phoneStart">Start hunt</button>
+          <button class="quiet" data-back>Leave room</button>
+        </div>
+      </div>
+    </section>
+    <section class="screen center" id="draw" hidden>
+      <div class="panel compact">
+        <div class="eyebrow">The ghost draw</div>
+        <img id="drawFace" alt="" />
+        <h2 id="role"></h2>
+        <p id="advice"></p>
+      </div>
+    </section>
+    <section id="hud" hidden>
+      <div id="edgePulse"></div>
+      <div id="practiceBar" role="group" aria-label="Practice controls" hidden>
+        <button id="practiceExit" aria-label="Exit practice" title="Exit practice (Esc)" data-back>
+          <svg><use href="#exit" /></svg>
+        </button>
+        <select id="practiceCat" aria-label="Practice cat"></select>
+        <select id="practiceMap" aria-label="Practice map">
+          <option value="gallery">Museum</option>
+          <option value="grand">Grand Gallery</option>
+          <option value="waves">Wild Waves</option>
+        </select>
+        <button id="practiceZoom" aria-label="Close-up" aria-pressed="false" title="Close-up (Z)">
+          <svg><use href="#target" /></svg>
+        </button>
+        <button id="practiceMeow" title="Meow (M)">Meow</button>
+        <button id="practiceScare" title="Scare (R)">
+          <svg><use href="#ghost" /></svg>Scare
+        </button>
+        <button id="practicePounce" title="Pounce (P)">Pounce</button>
+      </div>
+      <div id="practiceProgress" hidden></div>
+      <div id="practicePower" hidden>
+        <div id="practiceGauge"><span id="practiceFill"></span><b id="practiceLevel"></b></div>
+        <button id="practiceRefill">Refill</button>
+        <button id="practiceUnlimited" aria-pressed="false">Unlimited</button>
+        <button id="practiceFollow" aria-pressed="false" title="Toggle ghost following (G)">Follow</button>
+        <div id="practiceTrail" hidden>
+          <button id="practiceHold" aria-pressed="false" title="Hold or release the ghost (H)">Hold</button>
+          <span id="practiceRange"></span>
+        </div>
+      </div>
+      <div class="scores">
+        <div class="team" id="keepers"></div>
+        <div id="clock"></div>
+        <div class="team" id="haunted"></div>
+      </div>
+      <div id="meter"><span id="bar"></span><b id="meterText"></b></div>
+      <div id="identity"></div>
+      <button class="circle" id="pauseBtn" aria-label="Pause">
+        <svg><use href="#pause" /></svg>
+      </button>
+      <div id="mission"></div>
+      <button id="map" aria-label="Toggle map">
+        <canvas id="radar" width="240" height="160"></canvas><b id="mapText">Map</b>
+      </button>
+      <div id="connection"></div>
+      <div id="controls">
+        <div class="side" id="motion" data-stick="move">
+          <div class="stick" id="move">
+            <span
+              ><svg><use href="#arrows" /></svg></span
+            ><b>Move</b>
+          </div>
+        </div>
+        <div class="side" id="targeting" data-stick="aim">
+          <div class="stick" id="aim">
+            <span
+              ><svg><use href="#target" /></svg></span
+            ><b>Aim</b>
+          </div>
+        </div>
+        <button class="power" id="focus">
+          <svg><use href="#beam" /></svg><b>Focus</b>
+        </button>
+        <button class="power" id="pounce">
+          <svg><use href="#ghost" /></svg><b>Pounce</b>
+        </button>
+        <button class="power" id="blackout">
+          <svg><use href="#moon" /></svg><b>Blackout</b>
+        </button>
+        <button class="power" id="meow">
+          <svg><use href="#ears" /></svg><b>Meow</b>
+        </button>
+        <button class="power" id="lamp">
+          <svg><use href="#bolt" /></svg><b>Light off</b>
+        </button>
+        <div id="tricks"></div>
+        <button class="power" id="dash">
+          <svg><use href="#bolt" /></svg><b>Dash</b>
+        </button>
+      </div>
+      <div id="turn">Turn your phone sideways to play</div>
+    </section>
+    <section id="roundOver" class="screen center" hidden>
+      <div class="panel compact">
+        <div class="eyebrow" id="summary"></div>
+        <h2 id="result"></h2>
+        <p id="reason"></p>
+        <button class="main gold" id="again"></button>
+        <button class="quiet" id="returnLobby">Return to lobby</button>
+        <button id="endOpt" aria-pressed="false">Volunteer next round<span></span></button>
+        <button class="quiet" id="endExit" data-back>Leave room</button>
+      </div>
+    </section>
+    <dialog id="dialog">
+      <button class="circle" id="dismiss" aria-label="Close">
+        <svg><use href="#close" /></svg>
+      </button>
+      <section id="listening" hidden>
+        <h2>Sound room</h2>
+        <div class="listenGrid">
+          <div class="nowPlaying">
+            <div class="eyebrow" id="tourMix">Live mix</div>
+            <h3 id="tourTitle" aria-live="polite">After closing</h3>
+            <p id="tourLine"></p>
+            <canvas id="tourMeter" width="420" height="76" aria-hidden="true"></canvas>
+            <div class="tourTrack"><div id="tourBar"></div></div>
+            <div class="tourControls">
+              <button id="tourPlay" class="gold">Stop</button><span id="tourTime">0:00 / 0:36</span>
+            </div>
+          </div>
+          <div id="chapters" aria-label="Jump to a scene"></div>
+        </div>
+      </section>
+      <div id="studio" hidden>
+        <div class="eyebrow">Meet the cats</div>
+        <h2>Cat Studio</h2>
+        <p id="portraitStatus"></p>
+        <div id="catTools">
+          <section>
+            <canvas
+              id="portrait"
+              width="480"
+              height="480"
+              tabindex="0"
+              aria-label="Rotate the cat by dragging or using the arrow keys"
+            ></canvas>
+            <div class="rotate">
+              <button id="prevCat" class="circle" aria-label="Previous cat">
+                <svg><use href="#next" /></svg></button
+              ><span id="catNumber"></span
+              ><button class="circle" id="nextCat" aria-label="Next cat">
+                <svg><use href="#next" /></svg>
+              </button>
+            </div>
+            <small>Drag to rotate</small>
+          </section>
+          <section>
+            <input id="petName" maxlength="18" aria-label="Cat name" />
+            <div id="swatches"></div>
+            <div class="pair">
+              <button class="quiet" id="resetCat">Reset cat</button
+              ><button class="quiet" id="exportCat">Save portrait</button>
+            </div>
+            <button class="main gold" id="exportRoster">Export all colors</button>
+            <p>Changes last until you close this window. Export the colors to use in Blender.</p>
+            <details>
+              <summary>Compare a photo</summary>
+              <label
+                >Choose a reference photo. It stays on this device.<input
+                  type="file"
+                  accept="image/*"
+                  id="photo" /></label
+              ><img id="reference" hidden alt="Your cat" />
+            </details>
+          </section>
+        </div>
+      </div>
+      <div id="guide">
+        <div class="eyebrow">Whisker Watch</div>
+        <h2>Lights Out</h2>
+        <p>
+          Choose Museum or Wild Waves in the TV lobby. Scan the code with 2–8 phones and play sideways. One
+          volunteer becomes the ghost. If nobody volunteers, everyone enters the draw. The museum expands
+          for five or more players. Wild Waves uses the full park for every group.
+        </p>
+        <h3>Ghost</h3>
+        <p>
+          Your private map shows every cat, beam and battery. Approach from behind and tap Pounce when it
+          glows. Hold on automatically to steal a collar bell. Another keeper’s beam can break the grab.
+          Dash through thin walls to escape.
+        </p>
+        <p>
+          Blackout cuts nearby beams for three seconds. Tap the purple markers on rides or exhibits to send
+          false warnings. Tap the orange bars to slam a gate. Both tricks share a cooldown.
+        </p>
+        <p>
+          Steal one bell per player in the room or put all the keepers to sleep at once. With two players
+          you need two bells and the keeper wakes automatically.
+        </p>
+        <h3>Keepers</h3>
+        <p>
+          Survive until sunrise or drain all the ghost’s hearts. Each heart takes 1.5 seconds of light. The
+          ghost can escape briefly after losing a heart. Call out nearby pulses and watch for lightning.
+        </p>
+        <p>
+          Move on the left and aim on the right. Reach the gold ring for a longer, narrower beam. Ease back
+          or lift to go wide. Tap Focus to lock it, then Wide to unlock. Focus uses double power. Tap Light
+          off to save power. Tapping Focus turns the lamp back on. Stand in a glowing mint circle to
+          recharge. Tap the map to find one.
+        </p>
+        <p>
+          Shine on a sleeping cat for three seconds to wake it. Follow the pink arrow to help. If you fall
+          asleep, move your spirit and tap Meow to call friends. Revived cats are protected for five
+          seconds.
+        </p>
+        <p>Settings let you swap sides, change warnings and lower graphics load.</p>
+      </div>
+      <div id="preferences">
+        <div class="eyebrow">Whisker Watch</div>
+        <h2>Settings</h2>
+        <button data-setting="music">Music<span></span></button>
+        <button data-setting="effects">Sound effects<span></span></button>
+        <button data-setting="buzz">Vibration &amp; pulses<span></span></button>
+        <button id="mirror" aria-pressed="false">Swap thumb controls<span></span></button>
+        <button id="economy" aria-pressed="false">Reduce graphics load<span></span></button>
+        <small id="vibrationNote"></small>
+      </div>
+      <div id="phoneMenu" hidden>
+        <button id="stayMenu" class="main gold">Keep playing</button>
+        <button id="leave" class="quiet">Leave room</button>
+      </div>
+      <div id="confirm">
+        <h2>Leave the hunt?</h2>
+        <p>This releases your place in the room.</p>
+        <button class="main gold" data-back>Leave room</button
+        ><button id="stay" class="quiet">Keep playing</button>
+      </div>
+    </dialog>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

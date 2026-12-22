@@ -1,0 +1,135 @@
+# Whisker Watch
+
+[Play Whisker Watch](https://lzinga.github.io/whisker-watch/)
+
+A living-room ghost hunt for 2–8 players. The computer connected to the TV runs the match. Every player needs a separate phone. This build includes a museum with two floor plans, a nighttime Wild Waves map, fourteen playable cats and one ghost. Multiplayer uses phones. **Practice** also works on a single computer or phone without a room.
+
+### Practice
+
+Select **Practice** from the main menu. The lamp uses the same battery as a hunt and shows the seconds left for the selected beam. Tap **Refill** for an instant charge or **Unlimited** to explore freely. Choose a cat and switch between the Museum, Grand Gallery and Wild Waves. Use the two thumb sticks on a phone. On a computer, move with WASD or the arrow keys, aim with the mouse, toggle focus with Space and switch the lantern with F. Use the target button (Z) for a close-up, **Meow** (M) for the call for help and **Scare** (R) to hear one of six frightened yowls and see the reaction. Press **Pounce** (P) to see the ghost grab your cat. After the grab you can move your spirit and meow until you wake automatically three seconds later. Press Escape or the back arrow to leave.
+
+Turn on **Follow** (G) to let a translucent ghost trail your cat. Stop moving to let it close in, or walk away to lower the warning level. **Hold** (H) freezes the ghost so you can check the distance, test your lantern and compare the five fear levels from a fixed spot. Press H again to resume. The Pounce button glows when the ghost is in reach with a clear path. The ghost never grabs automatically. Tap Follow again to dismiss it.
+
+## Play on the same Wi-Fi
+
+1. On the computer connected to the TV, double-click **Play.cmd**. The first run needs Node.js 22.18 or later and internet access to install dependencies. With the files already built, the local mode works without PeerJS Cloud.
+2. Open the printed Wi-Fi address on the computer. Use the address with your LAN IP so the QR code is reachable from phones. Keep the server window and the TV tab open.
+3. Have each player scan the QR code and tap **Join lobby**. A player can also open the same address, tap **Join on Phone** and enter the six-character code. Rotate phones to landscape.
+4. Tap a free cat. Use **Volunteer as ghost** to join the draw. One volunteer is chosen at random. If nobody volunteers, everyone enters. One volunteer gets the role automatically. Choices persist across rematches while players remain in the room.
+5. Choose **Museum** or **Wild Waves** on the TV. Start from the TV or first connected phone. The TV shows the whole map. Press **P** to pause or resume. **Play again** starts a fresh draw. Change your volunteer choice on the results screen or return to the lobby to change cats.
+
+The local server shares the built site and PeerJS signaling on port 3714. Use it on a trusted network where devices can reach each other. If phones cannot open the page, check the Wi-Fi address, guest network isolation and private-network firewall access. Stop the server with Ctrl+C. Refreshing the TV closes the room.
+
+## Lights Out
+
+The ghost wins by stealing a collar bell for every player in the starting lineup, including the ghost, or putting all the keepers to sleep at once. Bells count even if the cat wakes up. The keepers win by draining every ghost heart or surviving until sunrise.
+
+| Players | Hearts | Bells needed | Pounce | Time until sunrise |
+| --- | --- | --- | --- | --- |
+| 2 | 2 | 2 | 2.5 s | 2 min |
+| 3 | 3 | 3 | 2.0 s | 3 min |
+| 4 | 3 | 4 | 1.8 s | 3 min |
+| 5 | 4 | 5 | 1.6 s | 3 min |
+| 6–8 | 5 | 6–8 | 1.4 s | 4 min |
+
+### Ghost
+
+Your phone shows every cat, battery and beam. A gold bar means a light is on. The ring around the ghost shows your reach. Get behind a keeper and tap **Pounce** when it glows. The grab continues automatically. Another keeper can break the grab with a beam. **Dash** cancels the grab and can take you through thin barriers. Pounce recharges after three seconds and Dash after five.
+
+Use **Blackout** to cut the lights and nearby flashlights for three seconds. Its cooldown is twenty seconds. Tap a purple marker to rattle an exhibit or haunt an attraction and send false warnings to nearby cats. Tap an orange gate to block a passage and the light shining through it for four seconds. These tricks share a seven-second cooldown.
+
+### Keepers
+
+Drag on the lower left to move. Use the right thumb to aim independently. Slide your aiming thumb to the gold ring for a longer, narrower beam. Ease back or lift your thumb to go wide. You can also press and hold **Focus** for a burst, or tap **Focus** to lock the beam and **Wide** to unlock. **Light off** saves power. Tapping **Focus** lights the lamp again. Moving the aim stick alone keeps it off. A full charge lasts 30 seconds on wide or 15 seconds on Focus. Focus reaches about 46% farther, halves the beam angle and slows walking. It deals the same damage per second and revives at the same rate. An empty lamp gives you a faint light to navigate. Stand in a mint ring for a moment to refill after using at least four seconds of charge. Two stations are active. Each use moves one to a different spot.
+
+A ghost heart takes 1.5 cumulative seconds of exposure. A second and third beam each add 20% damage. Losing a heart grants 2.25 seconds of protection, resets Dash and blocks Pounce while the ghost escapes. The TV sees the ghost only in keeper beams and lightning. A keeper phone sees its own reveals. Call out pulsing warnings to teammates.
+
+Shine on a sleeping cat for three seconds to wake it. The pink arrow points to a rescue, and a mint arrow points to a charger. If you fall asleep, steer your cat spirit nearby and tap **Meow** to call your team. You can meow every four seconds. A revived cat is protected for five seconds. With one keeper, the first bell triggers an automatic wake-up after three seconds. In a two-player match the second bell ends the round.
+
+### TV and phones
+
+Each keeper's face follows the same five warning levels as the phone. As the warning grows, pupils widen, ears flatten and whiskers pull back. Cats glance toward a nearby meow, a rattling display, a slamming gate or a passing ride. Thunder makes them blink. The direction of a hidden ghost never guides their gaze. Focusing the lantern reduces distractions, and the head turn leaves the beam on target. Reduced motion keeps the expression steady at each warning level.
+
+The museum casts moonlight through the window panes and lights the display cases. Wild Waves has moving reflections, mist, ride lights and fireflies. Both maps project shadows from the modeled scenery. The game drops optional atmospheric effects on slow devices. If frames keep stalling, it reduces the resolution of the 3D scene separately from the controls and names.
+
+The TV runs the hunt and decides collisions, reveals, grabs and damage. Each phone keeps a short history of its own inputs. TV updates acknowledge the command and time already simulated for that phone. The phone replays up to 200 ms of movement against the same walls and gates and smooths small corrections. When snapshots stop for 350 ms, it falls back to the last confirmed positions.
+
+Tap the keeper minimap to expand it. Settings allow swapping the thumb controls, turning off warnings, and reducing the graphics load. The game also scales down graphics automatically when rendering falls behind. Step on a brass shuttle to ride it in Practice or a hunt. The ghost floats freely over the shuttles.
+
+### Wild Waves at night
+
+Select **Wild Waves** in the TV lobby. The full 48 × 30 park is available to groups of 2–8 and stays selected across rematches. Return to the lobby to change maps. The paths and distances are condensed for the game. Follow the curved flagstone paths, or cut across the grass. The raised gardens, lily pond, lake and ride fences block movement and flashlight beams. The three shuttles follow the bends in their rails. This is a family tribute to the Federal Way park.
+
+The ghost can haunt Wild Thing, the wave pool, the Ferris wheel or the water slides. A haunted ride moves and sends false warnings to keepers within 2.7 units of its fence. Ride fences block movement and light. Use the hedges to break sight lines and the carousel to change direction. One charger stays active in each half of the park. The same bell, rescue and sunrise rules apply.
+
+### Grand Gallery
+
+In the museum with **5–8 players**, including the ghost, the TV opens the 48 × 30 Grand Gallery. Groups of **2–4** use the 30 × 20 gallery. The floor plan stays fixed through the round and updates at the next draw.
+
+In a seven-player hunt, six keepers start in pairs in the west and central halls. The ghost starts in the east. Use the velvet screens to block flashlight beams, then Dash through one to double back. Try calling out the globe in the middle or the crystal cases along the outer paths. One charger stays active in each half, rotating among five sockets per side.
+
+Join during a hunt to enter as another keeper. The starting difficulty stays fixed until the next draw. Refreshing the same phone tab tries to reclaim its seat. Tap once to enable audio again. Losing the ghost or every keeper pauses the game until reconnection. Return to the lobby if a player cannot get back in.
+
+### Sound and warnings
+
+The home screen loops **Glowing Ghouls**. If your browser needs a gesture to start music, tap the music note or click the title. **Mute music** and the Music switch in Settings share a saved preference. Hosting continues the song on the TV. Joining on a phone stops the menu music.
+
+On the home screen choose **Sound room** for a 36-second tour of the live TV mix. It works on a single device, respects your music and effects settings, and starts without connecting to a room. Choose any chapter to listen from that point.
+
+| Time | Listen for |
+| --- | --- |
+| 0:00 | Window drafts, rain, a creak and a display rattling in the museum |
+| 0:06 | The new song fades in over insects on the left and the pool on the right |
+| 0:12 | A Wild Thing train rushes past |
+| 0:18 | The music accelerates and a heartbeat warns of a nearby ghost |
+| 0:24 | Blackout muffles the score until a shimmer signals the return of power |
+| 0:30 | Silas meows and a rising chime celebrates a revival |
+
+In a live match the public keepers affect the water level in the mix and bring the train within earshot. Haunting a ride triggers its own sound. The stereo effects never give away the ghost's direction. The TV plays the full mix. Each phone keeps local alerts and controls.
+
+Choosing Wild Waves in the lobby crossfades to Sparkly Spooky Mansion. The museum opens with Glowing Ghouls. All three original songs rotate on the TV as the family plays. The chase music responds to active keepers, Pounce, Dash, Blackout, stolen bells, lost hearts, the last keeper and the final 30 seconds. Speed ranges from 96% to 120%. A close encounter adds a heartbeat. Thunder, tremors, whispers and power cuts complicate the search.
+
+Phone warnings have five levels of urgency. Pounce, scares, rescues, heart loss and storms have distinct patterns. Sound can be muted separately. Stale proximity warnings stop after 650 ms. Phones without browser vibration show visual pulses. Reduced-motion mode uses a steady danger ring. Actual vibrations depend on the device and browser.
+
+## Development
+
+- `npm ci` installs the locked dependencies.
+- `npm test` runs the rules, map, asset and session checks in Node.js.
+- `npm run build` type-checks TypeScript and creates the static site in `dist/`. Run this again after source edits before using the launcher.
+- `npm start` serves the last build, building it first if missing. It uses the local PeerJS server.
+- `npm run dev` uses Vite with live reload and PeerJS Cloud.
+- `npm run test:phones` tests the production build with a TV and two phone-sized Edge contexts, local signaling and real WebRTC. Run the build first. The script uses installed Microsoft Edge by default. Set BROWSER_CHANNEL to another installed Playwright Chromium channel if needed. Screenshots go in `.test/`.
+
+- `npm run test:latency` runs a TV and seven PeerJS players in one Edge browser on local port 3722. It adds 50–70 ms of delay each way and checks movement prediction, Focus, hidden ghost positions and pause behavior.
+
+- `npm run test:grand` runs a seven-player room in Edge, checks the touch controls, and switches back to a two-player game. Run browser tests one at a time since they share the local signaling port.
+
+- `npm run test:expressions` renders the 3D faces of Plum, Mittens, Oregano, Mochi and Snickers and checks that each face changes independently of head rotation.
+- `npm run test:cats` renders all fourteen cats, checks color edits and resets, and tests the lantern and sleeping pose in both venues. It saves previews to `.test/`. For a fast single portrait from the latest Blender export, run `npm run test:cats -- --cat=Oregano`.
+- `npm run test:music` checks the menu audio output with autoplay allowed and blocked, mute persistence, and the return from phone entry.
+- `npm run test:beauty` captures all three environments and the sound tour in headless Edge. The test records the game output to `.test/tour.webm` without accessing the microphone.
+- `npm run test:waves` runs a seven-player park hunt in Edge, haunts the wave pool, slams a gate and starts a two-player museum rematch. `node tests/park-views.mjs` renders a park overview and five close-ups to `.test/`.
+
+- `npm run test:rescue` runs a close encounter with a local TV simulation, a helper keeper and two phone-sized browsers. This test uses the same port as the phone test, so run them separately.
+
+## Art and audio
+
+The playable world uses Babylon.js meshes. The title illustration is limited to menus. [make.py](models/make.py) generates the editable Blender scene `models/gallery.blend` and exports [gallery.mesh](public/gallery.mesh) with per-part indexed triangles, millimetre positions, normals and colors. Edit the generator before rebuilding, since the build regenerates the entire Blender scene. Use Blender 4.5's Python or an isolated Python 3.11 with `bpy==4.5.4` and `numpy<2`. Run `python models/make.py`, then `npm run build`. Normal builds and Pages deployments use the committed mesh directly.
+
+[waves.py](models/waves.py) generates the editable park scene `models/waves.blend`. The park generator also uses Shapely 2.1.2 in the Blender Python environment for path offsets and triangulation. Install it with `python -m pip install shapely==2.1.2`, then run `python models/waves.py` and rebuild. This regenerates the scene, [park meshes](public/waves.mesh), [train path](src/coaster.json) and [walking boundaries](src/landscape.json). Change the shoreline, gardens and trails in [landscape.py](models/landscape.py). The browser uses those same exported outlines for steps, sliding, flashlight rays, proximity cues, the radar and the three shuttle routes. Shapely is only needed to regenerate the models. The generator writes both rails and the banked train frames from the same curve. [park.ts](src/park.ts) moves the train, gondolas, carousel and pool floats. [lighting.ts](src/lighting.ts) animates the water and lighting. The Blender files show the models at rest. The game runs the animations.
+
+[hall.json](src/hall.json), [grand.json](src/grand.json) and [waves.json](src/waves.json) define each floor’s spawns, displays, gates, shuttles, lamps and charging stations. The simulation and Blender use the same coordinates. [cats.json](src/cats.json) holds names, palettes and the optional shoulder drop for shorter cats. Plum and Bluebell are modeled after the original game portraits. Marley is the orange tabby. Mochi has pale green eyes, charcoal stripes over peach and gray fur, a cream ruff and one apricot front paw. Snickers has green eyes, a black tuxedo coat with white socks, a white blaze and a black spot next to a pink nose. Snickers naps with both paws stretched forward.
+
+Sushi is a short-legged Siamese shorthair with a striped face, a bobtail and a teal sweater embroidered with a gold fish. Bramble is a fluffy black boy with a plumed tail. He wears a strawberry collar and sleeps on his back with his paws tucked up. Butternut has a full golden ruff, a ginger streak through her tabby stripes, one dark paw and one cinnamon paw. Her round tag bears a silver B. Mittens shares Bramble’s fluffy black coat. She has four white paws, full cheeks and a round belly. A swept curl, tilted ear and pink nose distinguish her from Bramble. Her wider stance leaves movement, collision and lantern range unchanged. Oregano is an older silver tabby with clipped ear tips, blue-gray eyes and long white whiskers. He wears a moss-green sweater embroidered with an oregano sprig. Midnight, Snow, Pepper and Maple are placeholders for future family cats. Portraits in the picker are rendered from the 3D models in the browser.
+
+The [cat generator](models/felines.py) models the standing and sleeping poses, sculpted ears, curved tails, sweater collars and hand lanterns. The face markings are painted on the same surface in each pose. The game uses [a dedicated shader](src/velvet.ts) for the fur, eye reflections, wool and brass. Turning off a keeper’s light darkens that cat’s lantern. The light starts at the center of the glass on the animated paw. Each camera projects it onto the ground, keeping the far end aligned to the joystick. A small amber glow follows the keeper's feet and goes out with the lantern. Only the beam can reveal a ghost or revive another keeper. The range, battery and wall rules stay the same.
+
+Open **Meet the cats** to rotate the models and change colors in Cat Studio. A reference photo is optional and stays in that browser. **Save portrait** downloads a PNG. **Export all colors** saves a new cats.json with all fourteen names and palettes. To apply the colors to the playable models, replace the file in src, run the Blender generator and rebuild. The preview is temporary and does not change the running game.
+
+The original music and recordings come from [Midnight Museum](https://github.com/lzinga/midnight-museum/tree/def9f63). See [audio credits and park references](CREDITS.md) and the [title art prompt](models/title-prompt.md). Fraunces and Nunito are bundled with their SIL Open Font Licenses. No private family photos are included.
+
+## GitHub Pages
+
+On a push to `main`, [the Pages workflow](.github/workflows/pages.yml) runs the tests, builds the game and publishes only `dist/`. A manual run is also available. Assets use paths relative to the site so a project subdirectory works.
+
+The hosted version uses the default PeerJS Cloud signaling service. WebRTC carries inputs and per-phone snapshots directly between the TV and phones. Network isolation, unavailable signaling or restrictive NAT can prevent connections. No dedicated TURN service is configured. There is no Node.js server running on Pages.
