@@ -410,6 +410,9 @@ p {
 .party .quiet {
   margin-top: 0.6em;
 }
+#hostMap {
+  margin-top: 0.8em;
+}
 input {
   display: block;
   width: 100%;

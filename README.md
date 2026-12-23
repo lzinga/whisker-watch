@@ -6,6 +6,8 @@
 
 A living-room ghost hunt for 2–8 players. The computer connected to the TV runs the match. Every player needs a separate phone. This build includes a museum with two floor plans, a nighttime Wild Waves map, fourteen playable cats and one ghost. Multiplayer uses phones. **Practice** also works on a single computer or phone without a room.
 
+If **Host on TV** reports a download problem, choose **Try again** or **Load latest version**. If the TV still can’t start 3D, choose **Host with 2D map**. The TV shows a live overhead map with cat badges and lantern beams. Keeper School and the draw use cards. The phones still need WebGL for their usual 3D views. To try 3D on the TV again, close the room and host a new one.
+
 ### Practice
 
 Select **Practice** from the main menu. The lantern uses oil at the same rate as in a hunt and shows the seconds left for the selected beam. Tap **Refill oil** to fill it instantly or **Unlimited** to explore freely. Choose a cat and switch between the Museum, Grand Gallery and Wild Waves. Use the two thumb sticks on a phone. On a computer, move with WASD or the arrow keys, aim with the mouse, toggle focus with Space and switch the lantern with F. Use the target button (Z) for a close-up, **Meow** (M) for the call for help and **Scare** (R) to hear one of six frightened yowls and see the reaction. Press **Pounce** (P) to see the ghost grab your cat. After the grab you can move your spirit and meow until you wake automatically three seconds later. Press Escape or the back arrow to leave.
@@ -121,6 +123,7 @@ A keeper hears two falling notes on their phone when danger is close. Phone warn
 - `npm run build` type-checks TypeScript and creates the static site in `dist/`. Run this again after source edits before using the launcher.
 - `npm start` serves the last build, building it first if missing. It uses the local PeerJS server.
 - `npm run dev` uses Vite with live reload and PeerJS Cloud.
+- `npm run test:host` checks TV startup after incomplete downloads, a missing model and an outdated script. It also plays both maps with two phones and WebGL blocked on the TV. Run the build first.
 - `npm run test:phones` tests the production build with a TV and two phone-sized Edge contexts, local signaling and real WebRTC. Run the build first. The script uses installed Microsoft Edge by default. Set BROWSER_CHANNEL to another installed Playwright Chromium channel if needed. Screenshots go in `.test/`.
 
 - `npm run test:latency` runs a TV and seven PeerJS players in one Edge browser on local port 3722. It adds 50–70 ms of delay each way and checks movement prediction, Focus, hidden ghost positions and pause behavior.

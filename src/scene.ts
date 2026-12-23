@@ -17,6 +17,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { groundPath } from './contours.ts'
 import { NightPark } from './park.ts'
+import { downloadPack } from './packs.ts'
 import { floorTilt, layouts } from './layout.ts'
 import {
   shuttle,
@@ -261,11 +262,8 @@ export class Museum {
       .setTexture('surface', this.light.surface)
     return m
   }
-  private async loadPack(pack: 'gallery' | 'waves') {
-    const res = await fetch('./' + pack + '.mesh')
-    if (!res.ok) throw Error('Missing ' + pack + '.mesh')
-    const bytes = await res.arrayBuffer(),
-      v = new DataView(bytes)
+  private loadPack(pack: 'gallery' | 'waves', bytes: ArrayBuffer) {
+    const v = new DataView(bytes)
     let offset = 0
     while (offset < bytes.byteLength) {
       const name = new TextDecoder().decode(new Uint8Array(bytes, offset, 24)).replace(/\0/g, '')
@@ -347,7 +345,10 @@ export class Museum {
     }
   }
   async init() {
-    await Promise.all([this.loadPack('gallery'), this.loadPack('waves')])
+    // Neither request can write into an abandoned engine after a retry.
+    const [gallery, waves] = await Promise.all([downloadPack('gallery'), downloadPack('waves')])
+    this.loadPack('gallery', gallery)
+    this.loadPack('waves', waves)
     this.park = new NightPark(this.models)
     for (const [i, cat] of cats.entries()) {
       const root = new TransformNode(cat.name, this.scene)

@@ -31,6 +31,8 @@ import {
 } from './game.ts'
 import { Room, leader, ready, prefix } from './room.ts'
 import { Sound, type Setting } from './sound.ts'
+import { PackError } from './packs.ts'
+import { TvMap } from './tv-map.ts'
 import type { Museum } from './scene.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -47,12 +49,13 @@ const sound = new Sound()
 const opening = new Opening()
 const tour = new Tour(sound)
 let room: Room | undefined, museum: Museum | undefined
+let tvMap: TvMap | undefined
 let practice: Practice | undefined
 let mode = '',
   key = '',
   wide = false,
-  invite = '',
-  failure = ''
+  invite = ''
+let failure: { title: string; hint: string; reload?: boolean } | undefined
 let busy: Promise<void> | undefined
 const input = { ...idle }
 const touch = controls(input)
@@ -85,24 +88,81 @@ for (const id of ['mirror', 'economy']) {
     } catch {}
   }
 }
+function loading(message: string) {
+  text('status', failure?.title ?? message)
+  text('loadHint', failure?.hint ?? '')
+  show('loadHint', !!failure)
+  show('retryLoad', !!failure)
+  show('hostMap', !!failure && !!room?.host)
+  text('retryLoad', failure?.reload ? 'Load latest version' : 'Try again')
+}
+async function loadMuseum() {
+  let instance: Museum | undefined
+  let imported = false
+  try {
+    const { Museum } = await import('./scene.ts')
+    imported = true
+    instance = new Museum(el('world'), el('effects'))
+    await instance.init()
+    instance.low = option('economy')
+    instance.radarCanvas = el<HTMLCanvasElement>('radar')
+    museum = instance
+    key = ''
+  } catch (err) {
+    console.error(err)
+    instance?.engine.dispose()
+    if (!imported) {
+      // Browsers can remember a failed module URL for the life of the tab.
+      failure = {
+        title: 'The 3D game didn’t download',
+        hint: 'Check your connection and load the latest version of the game.',
+        reload: true,
+      }
+    } else if (err instanceof PackError) {
+      failure = {
+        title: (err.pack === 'gallery' ? 'The museum' : 'Wild Waves') + ' didn’t download',
+        hint: 'Check your connection and try again.',
+      }
+    } else if (err instanceof Error && /WebGL not supported/i.test(err.message)) {
+      failure = {
+        title: 'WebGL is unavailable',
+        hint: 'Try a browser with graphics acceleration turned on.',
+      }
+    } else {
+      failure = {
+        title: 'The 3D scene couldn’t start',
+        hint: 'Close other games or tabs and try again.',
+      }
+    }
+  }
+}
 function models() {
-  if (!busy)
-    busy = import('./scene.ts')
-      .then(async ({ Museum }) => {
-        const instance = new Museum(el('world'), el('effects'))
-        await instance.init()
-        museum = instance
-        instance.low = option('economy')
-        instance.radarCanvas = el<HTMLCanvasElement>('radar')
-        key = ''
-        refresh()
-      })
-      .catch((err) => {
-        console.error(err)
-        failure = 'The museum could not load. Check WebGL and reload this page.'
-        refresh()
-      })
+  if (museum) return Promise.resolve()
+  if (!busy) {
+    failure = undefined
+    busy = loadMuseum().then(() => {
+      busy = undefined
+      refresh()
+    })
+  }
   return busy
+}
+button('retryLoad').onclick = () => {
+  if (failure?.reload) {
+    const url = new URL(location.href)
+    url.searchParams.set('v', Date.now().toString())
+    location.replace(url)
+  } else if (practice) button('practice').click()
+  else if (room) {
+    void models()
+    refresh()
+  }
+}
+button('hostMap').onclick = () => {
+  if (!room?.host || !failure) return
+  tvMap = new TvMap(el('effects'))
+  failure = undefined
+  refresh()
 }
 // Rotate only the game when the browser stays portrait. A real rotation
 // restores the normal layout immediately, without a fullscreen request.
@@ -125,14 +185,14 @@ function screen(name: string) {
   show('tools', name !== 'draw' && name !== 'replay')
   show('menuMusic', name === 'home')
   if (name === 'home' && sound.settings.music) sound.unlock('menu')
-  const showtime = name === 'draw' && !!room?.host
+  const showtime = name === 'draw' && !!room?.host && !!museum
   document.body.classList.toggle('presenting', showtime)
   const game = name === 'hud' || name === 'replay'
   document.body.classList.toggle('play', game)
   document.body.classList.toggle('spectator', !!room?.host)
   show('backdrop', !game && !showtime)
   el('backdrop').classList.toggle('soft', name !== 'home')
-  show('world', game || showtime)
+  show('world', (game && !tvMap) || showtime)
   show('effects', game || showtime)
   wide = false
   el('controls').classList.remove('overview')
@@ -141,6 +201,7 @@ function screen(name: string) {
 let simulation: number | undefined
 function home() {
   practice = undefined
+  tvMap = undefined
   document.body.classList.remove('practicing')
   show('practiceBar', false)
   show('practicePower', false)
@@ -201,10 +262,11 @@ function refresh() {
   const { players, stage, round: r } = state
   const active = players.filter((p) => p.online),
     vols = active.filter((p) => p.volunteer)
-  if (failure || status || !museum || (!host && me < 0)) {
+  const display = museum ?? tvMap
+  if (failure || status || !display || (!host && me < 0)) {
     key = ''
     screen('waiting')
-    text('status', failure || status || 'Lighting the lanterns…')
+    loading(status || 'Lighting the lanterns…')
     return
   }
   const newKey = [stage, state.venue, state.serial, state.reason, me, JSON.stringify(players)].join('/')
@@ -252,7 +314,7 @@ function refresh() {
           slot.classList.toggle('offline', !p.online)
           slot.innerHTML =
             '<img alt="" src="' +
-            museum.photos[p.cat] +
+            display.photos[p.cat] +
             '"><b>' +
             (p.online ? cat.name : 'Offline') +
             '</b><small data-ping="' +
@@ -298,7 +360,7 @@ function refresh() {
             '" ' +
             (used ? 'disabled' : '') +
             '><img alt="" src="' +
-            museum!.photos[i] +
+            display.photos[i] +
             '">' +
             cat.name +
             '</button>'
@@ -306,7 +368,7 @@ function refresh() {
         })
         .join('')
       const portrait = el<HTMLImageElement>('chosenPortrait')
-      if (portrait.src !== museum.photos[mine.cat]) portrait.src = museum.photos[mine.cat]
+      if (portrait.src !== display.photos[mine.cat]) portrait.src = display.photos[mine.cat]
       text('chosenName', cats[mine.cat].name)
       el('phone').style.setProperty('--ring', cats[mine.cat].ring)
       button('opt').setAttribute('aria-pressed', String(mine.volunteer))
@@ -374,14 +436,15 @@ function refresh() {
 let replayStart = 0
 let captionUntil = 0
 function playReplay() {
-  if (!room?.host || room.state.stage !== 'end' || !room.replay.ready || !museum) return
+  const display = museum ?? tvMap
+  if (!room?.host || room.state.stage !== 'end' || !room.replay.ready || !display) return
   const r = room.state.round!
   screen('replay')
-  museum.reset()
+  museum?.reset()
   replayStart = performance.now()
   captionUntil = 0
   text('replayWinner', r.win ? 'Keepers win!' : 'Ghost wins!')
-  el<HTMLImageElement>('replayFace').src = museum.photos[r.ghost.cat]
+  el<HTMLImageElement>('replayFace').src = display.photos[r.ghost.cat]
   text('replayCaption', cats[r.ghost.cat].name + ' was the ghost')
   el('replayFill').style.transform = 'scaleX(0)'
 }
@@ -392,12 +455,13 @@ function finishReplay() {
   refresh()
 }
 function replayFrame(now: number) {
-  if (!room?.host || !museum || room.state.stage !== 'end') return
+  if (!room?.host || room.state.stage !== 'end') return
   const replay = room.replay.at(Math.max(0, now - replayStart) / 1000)
   if (!replay) return finishReplay()
   const r = replay.round
   const animationTime = replayStart + 1000 * (replay.history[0].time - r.time)
-  museum.draw(r, -1, false, room.state.serial, animationTime, { replay })
+  if (tvMap) tvMap.draw(r, true)
+  else museum?.draw(r, -1, false, room.state.serial, animationTime, { replay })
   el('replayFill').style.transform = 'scaleX(' + replay.progress + ')'
   if (now >= captionUntil) {
     const name = cats[r.ghost.cat].name
@@ -481,7 +545,7 @@ function pulse(now: number) {
     : String(level * level * 0.85)
 }
 function hunt(now: number) {
-  if (!room || !museum || !room.state.round) return
+  if (!room || !room.state.round) return
   const { state, me, host } = room,
     r = state.round!
   const ghost = me === r.ghostId,
@@ -604,6 +668,8 @@ function hunt(now: number) {
   el('bar').classList.toggle('alert', !!victim || fill < 0.22)
   text('mission', goal)
   pulse(now)
+  if (tvMap) return tvMap.draw(r)
+  if (!museum) return
   museum.lastPulse = sound.feedback.signal === 'proximity' ? sound.feedback.edge : 0
   const drawView = host ? r : room.motion.project(r, me, input, now, Math.max(0, now - room.lastContact))
   museum.draw(drawView, me, wide, state.serial, now)
@@ -690,8 +756,9 @@ function frame(now: number) {
   sound.update(room.state, room.me, now, now - room.lastContact)
   quality(now)
   if (mode === 'replay') replayFrame(now)
-  if (mode === 'draw' && museum && room.state.round)
-    opening.frame(museum, room.state, room.me, leader(room.state) === room.me, sound)
+  const display = museum ?? tvMap
+  if (mode === 'draw' && display && room.state.round)
+    opening.frame(display, room.state, room.me, leader(room.state) === room.me, sound)
   if (mode === 'hud' && (!dialog.open || room.host)) hunt(now)
 }
 window.addEventListener('orientationchange', resetInput)
@@ -727,7 +794,7 @@ button('meet').onclick = async () => {
   const [{ studio }] = await Promise.all([import('./studio.ts'), models()])
   if (!dialog.open || el('studio').hidden) return
   if (!museum) {
-    text('portraitStatus', failure)
+    text('portraitStatus', failure ? failure.title + '. ' + failure.hint : 'Try again.')
     return
   }
   show('portraitStatus', false)
@@ -804,13 +871,14 @@ button('practice').onclick = async () => {
   sound.stop()
   sound.unlock(true)
   screen('waiting')
-  text('status', 'Lighting the lanterns…')
   newPractice()
   const session = practice
-  await models()
+  const ready = models()
+  loading('Lighting the lanterns…')
+  await ready
   if (!session || session !== practice) return
   if (!museum) {
-    text('status', failure)
+    loading('Lighting the lanterns…')
     return
   }
   screen('hud')

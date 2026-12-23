@@ -13,6 +13,7 @@
     "test:cats": "node tests/cats.mjs",
     "test:music": "node tests/menu-music.mjs",
     "test:beauty": "node tests/beauty.mjs",
+    "test:host": "node tests/host.mjs",
     "test:phones": "node tests/phones.mjs",
     "test:rescue": "node tests/rescue.mjs",
     "test:waves": "node tests/grand.mjs --waves",

@@ -11,6 +11,7 @@ import {
 } from './game.ts'
 import type { State } from './room.ts'
 import type { Museum } from './scene.ts'
+import type { TvMap } from './tv-map.ts'
 import type { Sound } from './sound.ts'
 
 const lessons = [
@@ -46,7 +47,7 @@ export class Opening {
     this.tick = -1
     element('skipIntro').hidden = true
   }
-  frame(m: Museum, state: State, me: number, captain: boolean, sound: Sound) {
+  frame(m: Museum | TvMap, state: State, me: number, captain: boolean, sound: Sound) {
     const r = state.round!
     const tv = me === -1
     const intro = state.delay > DRAW_SECONDS
@@ -115,7 +116,7 @@ export class Opening {
       this.tick = runner
       if (tv) sound.note(550 + runner * 55, 440, 0.13, 0, 0.065, 'triangle')
     }
-    if (!tv) {
+    if (!tv || !('setStage' in m)) {
       const img = element('drawFace') as HTMLImageElement
       const cat = intro || reveal ? hero : selected.cat
       if (img.src !== m.photos[cat]) img.src = m.photos[cat]
