@@ -63,6 +63,15 @@ try {
   await page.waitForFunction(() =>
     window.phones.every((p) => p.room.me >= 0 && p.room.state.players.length === 7),
   )
+  assert.ok(
+    await page.evaluate(() =>
+      window.phones.every(({ room }) => {
+        const seat = window.tv.clients.get(room.me)
+        return !seat.connection.metadata?.token && seat.token === room.token && room.token.length === 24
+      }),
+    ),
+    'Each seat must receive its reconnect token outside PeerJS metadata',
+  )
   await page.evaluate(() => {
     window.tv.start()
     window.tv.state.round.nextFlash = 0

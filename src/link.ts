@@ -1,4 +1,4 @@
-import { terrain } from './layout.ts'
+import { layouts, terrain } from './layout.ts'
 import {
   carryKeepers,
   walk,
@@ -65,12 +65,42 @@ export function pack(r: Round) {
 }
 export function applyChanges(r: Round, changes: number[]) {
   const v = pack(r)
-  if (!Array.isArray(changes) || changes.length % 2) return false
+  if (!Array.isArray(changes) || changes.length % 2 || changes.length > 2 * v.length) return false
+  // Validate the whole patch before touching the last confirmed round.
+  const board = layouts[r.variant]
+  const start = roundFields.length
   for (let i = 0; i < changes.length; i += 2) {
-    const field = changes[i]
-    if (!Number.isInteger(field) || field < 0 || field >= v.length || !Number.isFinite(changes[i + 1]))
+    const field = changes[i],
+      value = changes[i + 1]
+    if (
+      !Number.isInteger(field) ||
+      field < 0 ||
+      field >= v.length ||
+      (i && field <= changes[i - 2]) ||
+      !Number.isSafeInteger(value) ||
+      Math.abs(value) > 1000000
+    )
       return false
-    v[field] = changes[i + 1]
+    if (field < start) {
+      const key = roundFields[field]
+      if (key === 'victim' || key === 'effect') {
+        const limit = key === 'effect' ? board.targets.length : 8
+        if (value % 1000 || value < -1000 || value >= limit * 1000) return false
+      } else if (
+        value < 0 ||
+        (key === 'hearts' && (value % 1000 || value > q(r.maxHearts))) ||
+        (key === 'bells' && (value % 1000 || value > q(r.goal)))
+      )
+        return false
+    } else if (field < start + 5) {
+      const limit = field === start ? 1000 : field < start + 3 ? 1 : board.cells.length - 1
+      if (value < 0 || value > limit) return false
+    } else if (
+      (field - start - 5) % (actorFields.length + 1) === actorFields.length &&
+      (value < 0 || value >= 6 << 6)
+    )
+      return false
+    v[field] = value
   }
   let i = 0
   const read = () => v[i++]

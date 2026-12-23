@@ -146,6 +146,14 @@ Open **Meet the cats** to rotate the models and change colors in Cat Studio. A r
 
 The original music and recordings come from [Midnight Museum](https://github.com/lzinga/midnight-museum/tree/def9f63). See [audio credits and park references](CREDITS.md) and the [title art prompt](models/title-prompt.md). Fraunces and Nunito are bundled with their SIL Open Font Licenses. No private family photos are included.
 
+## Room privacy
+
+Share the QR code or invite link with the people you want to play with. Anyone with the code can still join an open seat. New links use `#join=`, so the browser leaves the room code out of the page request. Older `?room=` links still work and switch to the new format after the initial request. The code is visible to anyone who sees the full link or QR code.
+
+The phone keeps a random seat token in that tab's session storage. It sends the token to the TV in the first message over the encrypted WebRTC data channel. The signaling service still handles the room ID and network connection details. Refreshing the same phone tab can reclaim a seat. Leaving intentionally clears its token.
+
+The TV checks message sizes, fields and controls against each player's role. A short burst after a Wi-Fi hiccup is allowed. Repeated invalid or excessive messages can disconnect that device. These checks also run when hosting on local Wi-Fi. When upgrading from an earlier version, refresh the TV and phones and start a new room so they use the same connection format.
+
 ## GitHub Pages
 
 On a push to `main`, [the Pages workflow](.github/workflows/pages.yml) runs the tests, builds the game and publishes only `dist/`. A manual run is also available. Assets use paths relative to the site so a project subdirectory works.

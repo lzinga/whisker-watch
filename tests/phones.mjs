@@ -38,7 +38,7 @@ async function page(name, width, height) {
     })
     // Observe the actual keeper channel without exposing any game state in production.
     if (device === 'phone2') {
-      const decode = (data) => JSON.parse(new TextDecoder().decode(data))
+      const decode = (data) => JSON.parse(data)
       const send = RTCDataChannel.prototype.send
       const watched = new WeakSet()
       window.receipts = { focus: 0, wide: 0, confirmed: 0 }
@@ -179,11 +179,23 @@ try {
   await tv.click('#host')
   await tv.waitForSelector('#lobby:visible')
   const code = await tv.innerText('#roomCode')
-  console.log('Room', code)
+  await tv.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (link) => {
+          window.invite = link
+        },
+      },
+    })
+  })
+  await tv.click('#link')
+  const invite = await tv.evaluate(() => window.invite)
+  assert.equal(new URL(invite).search, '')
+  assert.equal(new URL(invite).hash, '#join=' + code)
   await shot(tv, 'lobby')
   const a = await page('phone1', 844, 390)
   pages.push(a)
-  await a.goto(url + '?room=' + code)
+  await a.goto(invite)
   await a.click('#entryForm .gold')
   await a.waitForSelector('#phone:visible')
   await shot(a, 'picker')
@@ -197,6 +209,7 @@ try {
   await b.fill('#code', code)
   await b.click('#entryForm .gold')
   await b.waitForSelector('#phone:visible')
+  assert.equal(b.url(), invite)
   assert.equal(await b.locator('[data-cat="0"]').isDisabled(), true)
   const overflow = await b.locator('#cats button').evaluateAll((buttons) => {
     return buttons
@@ -316,6 +329,7 @@ try {
   await a.waitForSelector('#pounce:visible')
   await a.reload()
   await a.waitForSelector('#pounce:visible')
+  assert.equal(a.url(), invite)
   await a.tap('#dash')
   await a.waitForSelector('#dash:disabled')
   await tv.click('#pauseBtn')

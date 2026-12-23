@@ -139,6 +139,9 @@ function entry(value = '') {
   code.value = value
   if (!value) code.focus()
 }
+function joinPath(value: string) {
+  return location.pathname + '#join=' + encodeURIComponent(value.toUpperCase())
+}
 function open(host: boolean, rejoining = false) {
   museum?.reset()
   // A browser reload restores the seat immediately. The first new touch unlocks audio.
@@ -149,7 +152,7 @@ function open(host: boolean, rejoining = false) {
   screen('waiting')
   text('status', host ? 'Opening the gallery…' : 'Finding the TV…')
   key = ''
-  if (!host) history.replaceState(null, '', location.pathname + '?room=' + code.value.toUpperCase())
+  if (!host) history.replaceState(null, '', joinPath(code.value))
   room = new Room(host ? '' : code.value.toUpperCase(), refresh, (e) => {
     if (e.kind === 'greet' && e.only && room?.state.round) museum?.greet(room.state.round, e.only)
     sound.cue(e)
@@ -194,8 +197,7 @@ function refresh() {
   if (stage === 'lobby') {
     if (host) {
       screen('lobby')
-      const url = new URL(location.pathname, location.origin)
-      url.searchParams.set('room', room.code)
+      const url = new URL(joinPath(room.code), location.origin)
       if (invite !== url.href) {
         invite = url.href
         QRCode.toCanvas(el<HTMLCanvasElement>('qr'), invite, {
@@ -1037,9 +1039,11 @@ window.addEventListener(
   true,
 )
 const query =
-  new URLSearchParams(location.search).get('room') ||
-  new URLSearchParams(location.hash.slice(1)).get('join')
+  new URLSearchParams(location.hash.slice(1)).get('join') ||
+  new URLSearchParams(location.search).get('room')
 if (query && /^[A-Z0-9]{6}$/i.test(query)) {
+  // Retire legacy query links before a refresh or a same-tab reconnection.
+  history.replaceState(null, '', joinPath(query))
   entry(query.toUpperCase())
   let saved = false
   try {

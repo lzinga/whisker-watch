@@ -7,7 +7,6 @@ import {
   joinHunt,
   createRound,
   chooseCat,
-  command,
   tick,
   view,
 } from './game.ts'
@@ -16,7 +15,18 @@ import { Greetings } from './greetings.ts'
 import { RoundReplay } from './replay.ts'
 
 import type { Venue } from './layout.ts'
-import { Link, Motion, pack, applyChanges, type Receipt } from './link.ts'
+import { Link, Motion, pack, applyChanges } from './link.ts'
+import {
+  Budget,
+  readJoin,
+  readMessage,
+  readResponse,
+  roleInput,
+  validToken,
+  type Join,
+  type Message,
+  type Response,
+} from './protocol.ts'
 export type State = {
   venue: Venue
   stage: 'lobby' | 'draw' | 'hunt' | 'paused' | 'end'
@@ -26,18 +36,6 @@ export type State = {
   delay: number
   reason: string
 }
-type Message =
-  | { type: 'cat'; cat: number }
-  | { type: 'volunteer'; yes: boolean }
-  | { type: 'leave' | 'start' | 'refresh' }
-  | { type: 'pong'; sent: number }
-  | { type: 'input'; input: Input; seq: number; play: number }
-type Response =
-  | { type: 'sync'; id: number; state: State; seq: number; play: number; ack: Receipt }
-  | { type: 'patch'; seq: number; data: number[]; ack: Receipt }
-  | { type: 'ping'; sent: number; rtt: number; route: string }
-  | { type: 'fx'; event: SoundEvent }
-  | { type: 'error'; message: string }
 function fresh(): State {
   return { venue: 'museum', players: [], stage: 'lobby', serial: 0, delay: 0, reason: '' }
 }
@@ -46,7 +44,8 @@ export const ready = (state: State) => state.players.filter((p) => p.online).len
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const randomId = (length: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(length)), (n) => alphabet[n % alphabet.length]).join('')
-export const prefix = 'whisker-watch-v7-'
+// Separate sessions from older clients that send reconnect data in signaling.
+export const prefix = 'whisker-watch-v8-'
 const port = document.querySelector<HTMLMetaElement>('meta[name="local-signal"]')?.content
 const options: PeerOptions = port
   ? {
@@ -57,14 +56,34 @@ const options: PeerOptions = port
       config: { iceServers: [] },
     }
   : {}
-const send = (c: DataConnection, payload: Message | Response) => {
+const send = (c: DataConnection, payload: Join | Message | Response) => {
   if (!c.open || c.dataChannel.bufferedAmount >= 64000) return false
   try {
-    c.send(payload)
+    c.send(JSON.stringify(payload))
     return true
   } catch {
     return false
   }
+}
+
+function receive<T>(
+  c: DataConnection,
+  decode: (data: unknown) => T | undefined,
+  handle: (msg: T, now: number) => void | false,
+  blocked: () => void,
+) {
+  const traffic = new Budget(90, 120)
+  const violations = new Budget(2, 16)
+  let stopped = false
+  c.on('data', (data) => {
+    if (stopped || !c.open) return
+    const now = performance.now()
+    const msg = traffic.take(now) ? decode(data) : undefined
+    if (msg && handle(msg, now) !== false) return
+    if (violations.take(now)) return
+    stopped = true
+    blocked()
+  })
 }
 
 export class Room {
@@ -81,6 +100,7 @@ export class Room {
   readonly replay = new RoundReplay()
   private greetings = new Greetings()
   private play = 0
+  private pending = new Set<DataConnection>()
   inputs = new Map<number, Input>()
   changed: () => void
   effect: (e: SoundEvent) => void
@@ -100,7 +120,8 @@ export class Room {
     if (!this.host) {
       this.token = randomId(24)
       try {
-        this.token = sessionStorage.getItem(prefix + code) || this.token
+        const saved = sessionStorage.getItem(prefix + code)
+        if (validToken(saved)) this.token = saved
         sessionStorage.setItem(prefix + code, this.token)
       } catch {}
     }
@@ -134,11 +155,29 @@ export class Room {
       } else if (!this.host && !this.link?.open) this.retry()
     })
     this.peer.on('connection', (c) => {
-      if (!this.host) {
+      if (!this.host || this.closed || c.serialization !== 'raw' || this.pending.size >= 16) {
         c.close()
         return
       }
-      c.on('open', () => this.accept(c))
+      // No player slot or game state until a valid first message arrives.
+      this.pending.add(c)
+      const timeout = setTimeout(() => {
+        this.pending.delete(c)
+        c.close()
+      }, 12000)
+      const cleanup = () => {
+        clearTimeout(timeout)
+        this.pending.delete(c)
+      }
+      c.once('close', cleanup)
+      c.once('error', cleanup)
+      c.once('data', (data) => {
+        if (!this.pending.has(c)) return
+        cleanup()
+        const join = readJoin(data)
+        if (this.closed || !c.open || !join) return c.close()
+        this.accept(c, join.token)
+      })
     })
   }
   fail(message: string) {
@@ -150,61 +189,75 @@ export class Room {
     if (this.stopped || this.closed) return
     this.retryAt = 0
     const c = this.peer.connect(prefix + this.code, {
-      metadata: { token: this.token },
       reliable: true,
-      serialization: 'json',
+      serialization: 'raw',
     })
     this.link = c
     this.net = new Link()
     this.motion.reset()
     this.lastContact = performance.now()
-    c.on('data', (data) => {
-      if (this.link !== c || this.closed || this.stopped) return
-      const msg = data as Response
-      if (msg.type === 'error') {
-        this.fail(msg.message)
-        return
-      }
-      if (msg.type === 'fx') {
-        this.effect(msg.event)
-        return
-      }
-      if (msg.type === 'ping') {
-        if (msg.rtt > 0) this.net.sample(msg.rtt)
-        this.net.route = msg.route
-        this.do({ type: 'pong', sent: msg.sent })
-        return
-      }
-      if (msg.type === 'patch') {
-        if (
-          this.state.stage !== 'hunt' ||
-          !this.state.round ||
-          this.net.seq + 1 !== msg.seq ||
-          !applyChanges(this.state.round, msg.data)
-        ) {
-          this.do({ type: 'refresh' })
+    c.once('open', () => {
+      if (this.link !== c || this.closed || this.stopped) return c.close()
+      if (!send(c, { type: 'join', token: this.token })) this.retry()
+    })
+    let refreshAt = 0
+    receive(
+      c,
+      readResponse,
+      (msg, now) => {
+        if (this.link !== c || this.closed || this.stopped) return
+        if (msg.type === 'error') {
+          this.fail(msg.message)
           return
         }
+        if (msg.type === 'fx') {
+          this.effect(msg.event)
+          return
+        }
+        if (msg.type === 'ping') {
+          if (msg.rtt > 0) this.net.sample(msg.rtt)
+          this.net.route = msg.route
+          this.do({ type: 'pong', sent: msg.sent })
+          return
+        }
+        if (msg.type === 'patch') {
+          if (
+            this.state.stage !== 'hunt' ||
+            !this.state.round ||
+            this.net.seq + 1 !== msg.seq ||
+            !applyChanges(this.state.round, msg.data)
+          ) {
+            if (now >= refreshAt) {
+              this.do({ type: 'refresh' })
+              refreshAt = now + 500
+            }
+            return false
+          }
+          this.net.seq = msg.seq
+          this.motion.confirm(msg.ack)
+          this.lastContact = performance.now()
+          this.motion.remote.capture(this.state.round, this.me, this.lastContact)
+          return
+        }
+        if (msg.type !== 'sync') return
         this.net.seq = msg.seq
+        this.status = ''
+        if (this.play !== msg.play || msg.state.stage !== 'hunt' || this.me !== msg.id) this.motion.reset()
+        this.play = msg.play
         this.motion.confirm(msg.ack)
+        this.me = msg.id
+        this.state = msg.state
         this.lastContact = performance.now()
-        this.motion.remote.capture(this.state.round, this.me, this.lastContact)
-        return
-      }
-      if (msg.type !== 'sync') return
-      this.net.seq = msg.seq
-      this.status = ''
-      if (this.play !== msg.play || msg.state.stage !== 'hunt' || this.me !== msg.id) this.motion.reset()
-      this.play = msg.play
-      this.motion.confirm(msg.ack)
-      this.me = msg.id
-      this.state = msg.state
-      this.lastContact = performance.now()
-      if (this.state.stage === 'hunt' && this.state.round)
-        this.motion.remote.capture(this.state.round, this.me, this.lastContact)
-      this.attempts = 0
-      this.changed()
-    })
+        if (this.state.stage === 'hunt' && this.state.round)
+          this.motion.remote.capture(this.state.round, this.me, this.lastContact)
+        this.attempts = 0
+        this.changed()
+      },
+      () => {
+        if (this.link === c) this.fail('Unexpected data from the TV. Check the room code and rejoin.')
+        c.close()
+      },
+    )
     const lost = () => {
       if (this.link === c) this.retry()
     }
@@ -224,12 +277,7 @@ export class Room {
     old?.close()
     this.changed()
   }
-  accept(c: DataConnection) {
-    const token = c.metadata?.token
-    if (typeof token !== 'string' || !/^[A-Z2-9]{24}$/.test(token)) {
-      c.close()
-      return
-    }
+  private accept(c: DataConnection, token: string) {
     const reject = (message: string) => {
       send(c, { type: 'error', message })
       setTimeout(() => c.close(), 350)
@@ -254,49 +302,57 @@ export class Room {
     previous?.connection.close()
     p.online = true
     this.inputs.delete(id)
-    c.on('data', (data) => {
-      if (this.clients.get(id) !== client) return
-      const msg = data as Message
-      if (!msg || typeof msg !== 'object') return
-      if (msg.type === 'pong') {
-        if (msg.sent === client.net.pingId && msg.sent > 0) {
-          client.net.sample(performance.now() - msg.sent)
-          client.net.pingId = 0
+    const lobby = new Budget(5, 12)
+    const refresh = new Budget(2, 3)
+    receive(
+      c,
+      readMessage,
+      (msg, now) => {
+        if (this.clients.get(id) !== client) return
+        if (msg.type === 'pong') {
+          if (msg.sent === client.net.pingId && msg.sent > 0) {
+            client.net.sample(now - msg.sent)
+            client.net.pingId = 0
+          }
+          return
         }
-        return
-      }
-      if (msg.type === 'refresh') {
-        client.net.fullAt = 0
-        client.net.next = 0
-        return
-      }
-      client.last = performance.now()
-      if (msg.type === 'leave') {
-        this.drop(id, true)
-        return
-      }
-      if (msg.type === 'input' && msg.input) {
-        if (this.state.stage === 'hunt' && this.play === msg.play && client.net.receive(msg.seq)) {
-          // Retain short taps until the next simulation step.
-          const next = retain(command(msg.input), this.inputs.get(id))
-          this.inputs.set(id, next)
+        if (msg.type === 'refresh') {
+          if (!refresh.take(now)) return false
+          client.net.fullAt = 0
+          client.net.next = 0
+          return
         }
-        if (!p.online) {
-          p.online = true
+        if (msg.type === 'leave') {
+          this.drop(id, true)
+          return
+        }
+        if (msg.type === 'input') {
+          if (this.state.stage === 'hunt') {
+            if (this.play !== msg.play || !client.net.receive(msg.seq)) return
+            // Retain short taps until the next simulation step.
+            const next = retain(roleInput(msg.input, this.state.round!.ghostId === id), this.inputs.get(id))
+            this.inputs.set(id, next)
+          }
+          client.last = now
+          if (!p.online) {
+            p.online = true
+            this.sync()
+          }
+          return
+        }
+        if (!lobby.take(now)) return false
+        if (this.state.stage !== 'lobby' && this.state.stage !== 'end') return
+        if (msg.type === 'start' && leader(this.state) === id) this.start()
+        if (msg.type === 'cat') {
+          if (chooseCat(this.state.players, id, msg.cat)) this.sync()
+        }
+        if (msg.type === 'volunteer' && p.volunteer !== msg.yes) {
+          p.volunteer = msg.yes
           this.sync()
         }
-      }
-      if (msg.type === 'start' && leader(this.state) === id) this.start()
-      if (this.state.stage !== 'lobby' && this.state.stage !== 'end') return
-      if (msg.type === 'cat') {
-        chooseCat(this.state.players, id, msg.cat)
-        this.sync()
-      }
-      if (msg.type === 'volunteer') {
-        p.volunteer = msg.yes === true
-        this.sync()
-      }
-    })
+      },
+      () => reject('Too many invalid or rapid messages. Rejoin the room to try again.'),
+    )
     const lost = () => {
       if (this.clients.get(id) === client) this.drop(id, false)
     }
@@ -426,7 +482,7 @@ export class Room {
     return r.keepers.some((k) => k.online) ? '' : 'Waiting for a keeper to reconnect'
   }
   sendInput(now: number, input: Input) {
-    if (!this.link?.open || this.closed || this.stopped) return
+    if (!this.link?.open || !this.net.seq || this.closed || this.stopped) return
     const playing = this.state.stage === 'hunt'
     if (
       !pressed(input) &&
