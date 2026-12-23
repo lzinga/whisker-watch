@@ -16,7 +16,7 @@ const chapters = [
   ['Wild Thing', 'A coaster train rattles past the keepers. Haunt the ride to call it back.', 'train'],
   [
     'Close behind',
-    'The score speeds up as the ghost closes in. A heartbeat gives the keepers a warning.',
+    'Listen for the heartbeat as the ghost closes in. A flash of light hits with a swish, then the bells answer.',
     'ghost',
   ],
   [
@@ -153,6 +153,7 @@ export class Tour {
     if (i === 0 && at(1.2)) sound.sample('foley/wood1', 0.155, 0, -0.36)
     if (i === 0 && at(3.4)) sound.cue({ kind: 'rattle' })
     if (i === 2 && at(0.38)) sound.cue({ kind: 'rattle', ride: 0 })
+    r.lit = i === 3 && s >= 4.9 && s < 6.9
     if (i === 3 && at(4.9)) sound.cue({ kind: 'beam' })
     if (i === 4 && at(0.32)) sound.cue({ kind: 'blackout' })
     if (i === 5 && at(0.6)) sound.cue({ kind: 'meow' })

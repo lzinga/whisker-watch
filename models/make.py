@@ -20,17 +20,8 @@ pink='f99a97'
 from felines import make_cats
 make_cats(cats)
 
-mint='95ffeded'
-lathe(0,0,0,[(.47,.42,.2),(.438,.39,.32),(.422,.371,.886),(.389,.35,1.03),(.26,.25,1.18),(0,0,1.25)],mint,36,wave=.073)
-for s in (-1,1):
-    oval(.152*s,.352,.836,.052,.036,.085,'21234d')
-    oval(.26*s,.301,.727,.061,.027,.026,'ffafca88')
-    # Hands pivot independently to shield the eyes when illuminated.
-oval(0,.374,.68,.074,.031,.064,'22204e')
-finish('ghost',(28,-3,0))
-for s in (-1,1):
-    oval(0,0,0,.111,.131,.229,mint)
-    finish('hand'+str(s),(28+.43*s,-3+.046,.645))
+from spirit import make_spirit
+make_spirit()
 
 # The gallery. The collision layout used by the game also places the displays.
 def build_hall(hall,expanded=False):

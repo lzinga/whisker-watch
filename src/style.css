@@ -42,9 +42,76 @@ body {
   touch-action: none;
 }
 #backdrop {
-  background:
-    linear-gradient(90deg, #060b2440, transparent 48%),
-    url(/title.png) center center/cover no-repeat;
+  background: #060e26;
+}
+#titleArt {
+  position: absolute;
+  width: min(100vw, 177.68vh);
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+#painting {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#backdrop:before,
+#backdrop:after {
+  z-index: 1;
+}
+@media (orientation: landscape) {
+  #backdrop:before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, #060e26 max(0%, 100% - 177.68vh), transparent max(20%, 100% - 146vh)),
+      linear-gradient(
+        #060e26 max(0%, 50vh - 28.14vw),
+        transparent max(0%, 50vh - 23vw) min(100%, 50vh + 23vw),
+        #060e26 min(100%, 50vh + 28.14vw)
+      );
+  }
+}
+@media (min-aspect-ratio: 1.95/1) {
+  #home .titleMenu {
+    width: 39%;
+    left: 1%;
+  }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  #menuMusic {
+    padding: 0;
+    aspect-ratio: 1;
+    min-height: 37px;
+  }
+  #musicAction {
+    display: none;
+  }
+  #home .actions {
+    width: 89%;
+    font-size: clamp(12px, min(1.9vw, 3.55vh), 18px);
+  }
+  #home .main {
+    padding-inline: 0.68em;
+  }
+}
+@media (max-aspect-ratio: 1.55/1) and (orientation: landscape) {
+  #home .actions {
+    width: 86%;
+    font-size: 1.85vw;
+  }
+  #home .tag {
+    font-size: 1.7vw;
+  }
+  #home .main {
+    padding-inline: 0.55em;
+  }
+  #home .actions .quiet {
+    font-size: 0.78em;
+  }
 }
 #backdrop.soft:after,
 dialog::backdrop,
@@ -152,12 +219,12 @@ nav {
 }
 .titleMenu {
   position: absolute;
-  width: 40%;
-  left: 2.1%;
+  width: 33%;
+  left: 0.35%;
   top: 49.5%;
   transform: translateY(-50%);
   text-align: center;
-  --unit: min(1vw, 1.72vh);
+  --unit: min(0.95vw, 1.72vh);
 }
 .crest {
   display: flex;
@@ -419,94 +486,6 @@ dialog::backdrop {
 [aria-pressed='true'] span:after {
   left: 1.11em !important;
 }
-.tvRoom,
-.chooser {
-  display: grid;
-  grid-template-columns: 1fr 1.48fr;
-  gap: 2.3em;
-  width: min(94vw, 52em);
-  align-items: center;
-}
-.invite {
-  padding-right: 2.3em;
-  border-right: 1px solid var(--edge);
-}
-#qr {
-  display: block;
-  max-width: 100%;
-  width: 14em !important;
-  height: auto !important;
-  aspect-ratio: 1;
-  border-radius: 16px;
-  margin: 1em auto;
-}
-#roomCode {
-  font-size: 2.15em;
-  letter-spacing: 0.08em;
-  display: block;
-  color: var(--amber);
-  user-select: text;
-}
-#link {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.row {
-  display: flex;
-  justify-content: space-between;
-  gap: 1em;
-  font-size: 0.88em;
-}
-.venues {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 30px;
-  border: 1px solid var(--edge);
-  background: #0b112c;
-  margin-bottom: 0.54em;
-}
-.venues button {
-  flex: 1;
-  border-radius: 30px;
-  font-size: 0.91em;
-  color: #c3cce3;
-  padding: 0.52em 0.45em;
-  line-height: 1.1;
-  min-height: 38px;
-}
-.venues button[aria-pressed='true'] {
-  background: var(--mint);
-  color: #102441;
-}
-#pool {
-  color: var(--mint);
-}
-#players {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.48em;
-  margin: 0.72em 0;
-}
-#players div {
-  display: flex;
-  align-items: center;
-  gap: 0.3em;
-  font-size: 0.9em;
-  border-radius: 12px;
-  background: #080e2466;
-  padding: 0.34em;
-  border: 1px solid var(--edge);
-  min-height: 3.55em;
-  color: #a0a7c0;
-}
-#players img {
-  width: 2.84em;
-}
-#players svg {
-  color: var(--mint);
-  margin-left: auto;
-}
 small {
   display: block;
   margin: 0.7em 0;
@@ -515,6 +494,8 @@ small {
   line-height: 1.32;
 }
 .chooser {
+  display: grid;
+  align-items: center;
   width: min(92vw, 59em);
   grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
   gap: 1em;
@@ -1061,12 +1042,7 @@ body.play #tools button {
 }
 @media (max-aspect-ratio: 1.35/1) {
   .titleMenu {
-    left: 1%;
-    width: 46%;
-    --unit: min(1.13vw, 1.7vh);
-  }
-  #backdrop {
-    background-position: 57% 50%;
+    --unit: min(0.98vw, 1.7vh);
   }
 }
 @media (max-height: 600px) and (orientation: landscape) {
@@ -1124,8 +1100,8 @@ body.play #tools button {
     min-height: 2.7em;
   }
   .titleMenu {
-    width: 42%;
-    left: 1%;
+    width: 33%;
+    left: 0.35%;
   }
   .tag {
     font-size: clamp(12px, 3.5vh, 16px);
@@ -1136,15 +1112,22 @@ body.play #tools button {
 }
 @media (orientation: portrait) {
   #backdrop {
-    background-size: auto 62vh;
-    background-position: 76% 0;
     background-color: #070e25;
+  }
+  #titleArt {
+    width: min(141vw, 82vh);
+    top: 8.5vh;
+    transform: none;
   }
   #backdrop:before {
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(transparent 30%, #070e25 60%);
+    background: linear-gradient(
+      #070e25 8.5vh,
+      transparent 13vh calc(8.5vh + min(64vw, 36vh)),
+      #070e25 calc(8.5vh + min(79vw, 46vh))
+    );
   }
   .titleMenu {
     top: auto;
@@ -1169,7 +1152,6 @@ body.play #tools button {
   .crest {
     display: none;
   }
-  .tvRoom,
   .chooser {
     display: flex;
     flex-direction: column;
@@ -1177,16 +1159,8 @@ body.play #tools button {
     width: 96vw;
     padding: 1em;
   }
-  .invite {
-    border: 0;
-    padding: 0;
-  }
-  .party,
   .choice {
     width: 100%;
-  }
-  #qr {
-    width: 8em !important;
   }
   #cats {
     --columns: 5;
@@ -1423,16 +1397,20 @@ body.play dialog::backdrop {
   background: #04091ac9;
 }
 
-/* Animated title and the chapter player. */
+/* Both animation layers share the painting's bounds on every screen. */
+#menuMotion,
 #menuLight {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+#menuLight {
   mix-blend-mode: screen;
 }
-#backdrop.soft #menuLight {
+#backdrop.soft #menuLight,
+#backdrop.soft #menuMotion {
   display: none;
 }
 #soundRoom {
@@ -1931,5 +1909,18 @@ body.practicing :is(.scores, #meter, #connection) {
   #practicePower button,
   #practiceRange {
     padding-inline: 0.45em;
+  }
+}
+@media (orientation: portrait) and (max-height: 740px) {
+  .titleMenu .actions {
+    font-size: 14px;
+    gap: 1.1vh;
+  }
+  .titleMenu .tag {
+    font-size: 14px;
+    margin: 1.1vh 0;
+  }
+  .titleMenu .main {
+    min-height: 2.6em;
   }
 }

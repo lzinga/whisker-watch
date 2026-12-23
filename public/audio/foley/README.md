@@ -1,4 +1,10 @@
-# Recorded effects
+# Sound effects
+
+## Lantern hit
+
+`lantern-hit.mp3` mixes **Spell cast**, **Magic shield** and **Ice** from [SpritePilot’s Magic and Spell Sound Effects](https://spritepilot.com/free-game-assets/sound-effects/magic), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The clips were trimmed, retuned, filtered, layered and faded into a single 0.86-second hit.
+
+## Field recordings
 
 Each original recording below was released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) on Freesound. The edits include trimming, mono mixing, filtering, speed changes and short echoes. The whisper layers run backwards. The picture frames combine wood and glass rattles. The quicker breathing uses a resting cat recording.
 

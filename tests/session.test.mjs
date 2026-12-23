@@ -52,10 +52,11 @@ test('eight players can complete repeated hunts with no out-of-bounds or stale s
 test('all recordings and tracks ship in the static site', () => {
   const clips = readdirSync('public/audio', { recursive: true }).filter((n) => n.endsWith('.mp3'))
   assert.equal(new Set(yowls).size, 6)
-  assert.equal(clips.length, 33 + yowls.length)
+  assert.equal(clips.length, 34 + yowls.length)
   const paths = new Set(clips.map((path) => path.replaceAll('\\', '/')))
   for (const call of yowls) assert.ok(paths.has(call + '.mp3'), call)
   assert.ok(paths.has('silas.mp3'))
+  assert.ok(paths.has('foley/lantern-hit.mp3'))
   for (const place of ['lake', 'crickets', 'coaster', 'draft', 'chimes'])
     assert.ok(clips.some((file) => file.endsWith(place + '.mp3')))
   for (const file of ['ghouls.mp3', 'manor.mp3', 'mansion.mp3']) assert.ok(clips.includes(file))

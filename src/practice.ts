@@ -3,14 +3,14 @@ import {
   carryKeepers,
   distance,
   fearAt,
-  sees,
+  beamStrength,
   type Point,
-  beginGrab,
+  tryPounce,
   grasp,
   sleepStep,
   ray,
   POUNCE,
-  pounceTarget,
+  sees,
   clear,
   createRound,
   drainLamp,
@@ -24,7 +24,7 @@ import { layouts, type Variant } from './layout.ts'
 import type { State } from './room.ts'
 
 // The renderer and mixer use a round, but free play never starts a room,
-// advances the win conditions or gives the ghost a turn.
+// or advances the win conditions.
 export class Practice {
   readonly keys = new Set<string>()
   readonly state: State & { round: Round }
@@ -91,6 +91,14 @@ export class Practice {
       Object.assign(g, { online: false, walking: false, x: -100, y: -100 })
       return
     }
+    this.spawnFollower()
+  }
+  private spawnFollower() {
+    const r = this.state.round,
+      g = r.ghost,
+      k = this.cat
+    r.opacity = 0
+    this.corners = []
     // Start outside the warning bands when there is space. Prefer the
     // corridor behind the cat and fan out around obstacles.
     const board = layouts[r.variant]
@@ -138,48 +146,45 @@ export class Practice {
     g.y += step * Math.sin(g.a)
     if (target !== k && step >= d) this.corners.shift()
     k.fear = Math.max(k.fear, fearAt(this.gap))
-    const lit = sees(k, g, board)
+    r.opacity = beamStrength(k, g, board)
+    const lit = r.opacity > 0
     if (lit && !r.lit) emit({ kind: 'beam' })
     r.lit = lit
-    r.opacity = lit ? 1 : 0.47
+    if (!this.holding) this.grab(emit)
   }
-  private approach = 0
-  pounce(emit: (e: SoundEvent) => void) {
-    if (this.busy) return
+  private grab(emit: (e: SoundEvent) => void) {
+    const r = this.state.round
+    if (!tryPounce(r, emit)) return false
     this.mouseAim = false
     this.scareTime = 0
+    this.cat.fear = 5
+    r.opacity = 1
+    return true
+  }
+  pounce(emit: (e: SoundEvent) => void) {
+    if (this.busy) return false
     const r = this.state.round,
       k = this.cat,
       g = r.ghost
-    // Use the actual starting point when the follower can reach us.
-    const origin = this.following && pounceTarget(r) ? { x: g.x, y: g.y } : undefined
-    if (this.following) this.toggleFollow()
-    if (origin) Object.assign(g, origin)
-    // Approach from beside the cat so both faces stay visible. Check
-    // other directions near a wall or ride before choosing a shorter lunge.
     const board = layouts[r.variant]
-    let best = origin ? distance(k, origin) : 0
-    if (!origin)
-      for (const angle of [Math.PI + 0.3, -0.3, Math.PI - 0.3, 0.3, -Math.PI / 2, Math.PI / 2]) {
-        const reach = Math.min(POUNCE, ray(k, angle, POUNCE + 0.25, board) - 0.25)
-        if (reach > best) {
-          best = reach
-          g.x = k.x + reach * Math.cos(angle)
-          g.y = k.y + reach * Math.sin(angle)
-          if (reach >= POUNCE) break
-        }
-      }
-    if (!best) {
-      g.x = k.x
-      g.y = k.y
-    }
-    this.approach = best
-    g.online = true
-    r.pounce = 0
-    k.safe = 0
+    // A live follower must earn the grab, even for a manual button press.
+    if (this.following) return !sees(k, g, board) && this.grab(emit)
+
+    // Standalone preview. Pick a clear approach outside the cone.
     k.a = Math.PI / 2
-    k.fear = 5
-    beginGrab(r, k, emit)
+    let best = 0
+    for (const angle of [Math.PI + 0.3, -0.3, Math.PI - 0.3, 0.3, -Math.PI / 2]) {
+      const reach = Math.min(POUNCE - 1e-6, ray(k, angle, POUNCE + 0.25, board) - 0.25)
+      if (reach <= best) continue
+      const point = { x: k.x + reach * Math.cos(angle), y: k.y + reach * Math.sin(angle) }
+      if (sees(k, point, board) || !clear(point.x, point.y, 0.2, board)) continue
+      best = reach
+      Object.assign(g, point)
+      if (best >= POUNCE - 1e-6) break
+    }
+    if (!best) return false
+    g.online = true
+    return this.grab(emit)
   }
   scare() {
     if (this.busy) return
@@ -206,11 +211,7 @@ export class Practice {
       if (k.down) {
         Object.assign(r.ghost, { online: false, x: -100, y: -100 })
         r.bells = 0
-      } else {
-        const t = Math.min(1, r.grab / 0.28)
-        const distance = this.approach - (this.approach - Math.min(0.84, this.approach)) * t * (2 - t)
-        r.ghost.x = k.x - distance * Math.cos(r.ghost.a)
-        r.ghost.y = k.y - distance * Math.sin(r.ghost.a)
+        r.opacity = 0
       }
       return
     }
@@ -234,6 +235,7 @@ export class Practice {
       if (!k.down) {
         k.safe = 0
         r.pounce = 0
+        if (this.following) this.spawnFollower()
       }
       return
     }

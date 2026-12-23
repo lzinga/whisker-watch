@@ -1,4 +1,5 @@
 import './style.css'
+import './lobby.css'
 import { Practice } from './practice.ts'
 import { Tour } from './tour.ts'
 import { lightTitle } from './title.ts'
@@ -7,7 +8,18 @@ import cats from './cats.json'
 import { controls } from './touch.ts'
 import { intervals } from './feedback.ts'
 import { sizeFor, titles, attractions, floorTilt, type Variant } from './layout.ts'
-import { idle, lampRate, CAPACITY, HEART, REVIVE, REFILL, pounceTarget, targets } from './game.ts'
+import {
+  idle,
+  lampRate,
+  CAPACITY,
+  HEART,
+  REVIVE,
+  REFILL,
+  POUNCE,
+  pounceTarget,
+  targets,
+  type SoundEvent,
+} from './game.ts'
 import { Room, leader, ready, prefix } from './room.ts'
 import { Sound, type Setting } from './sound.ts'
 import type { Museum } from './scene.ts'
@@ -193,30 +205,46 @@ function refresh() {
       button('museumMap').setAttribute('aria-pressed', String(state.venue === 'museum'))
       button('wavesMap').setAttribute('aria-pressed', String(state.venue === 'waves'))
       text('count', active.length + ' / 8 players')
+      el('lobby').classList.toggle('atPark', state.venue === 'waves')
       text('pool', pool)
-      el('players').innerHTML = Array.from({ length: 8 }, (_, i) => {
+      // Preserve the other cats' animations and latency labels when one player changes.
+      const roster = el('players')
+      for (let i = 0; i < 8; i++) {
         const p = players.find((p) => p.id === i)
-        if (!p) return '<div>＋ &nbsp; Open</div>'
-        const cat = cats[p.cat]
-        return (
-          '<div style="color:' +
-          cat.ring +
-          '"><img alt="" src="' +
-          museum!.photos[p.cat] +
-          '">' +
-          (p.online ? cat.name : 'Offline') +
-          '<small data-ping="' +
-          p.id +
-          '"></small>' +
-          (p.volunteer ? '<svg aria-label="Volunteer"><use href="#ghost"/></svg>' : '') +
-          '</div>'
-        )
-      }).join('')
+        const seat = roster.children[i] as HTMLElement | undefined
+        const signature = p ? [p.cat, p.online, p.volunteer].join('/') : 'empty'
+        if (seat?.dataset.seat === signature) continue
+        const slot = document.createElement('div')
+        slot.dataset.seat = signature
+        slot.className = 'seat'
+        if (p) {
+          const cat = cats[p.cat]
+          slot.style.setProperty('--ring', cat.ring)
+          slot.classList.toggle('offline', !p.online)
+          slot.innerHTML =
+            '<img alt="" src="' +
+            museum.photos[p.cat] +
+            '"><b>' +
+            (p.online ? cat.name : 'Offline') +
+            '</b><small data-ping="' +
+            p.id +
+            '"></small>' +
+            (p.volunteer
+              ? '<i title="Ghost volunteer"><svg role="img" aria-label="Volunteer"><use href="#ghost"/></svg></i>'
+              : '')
+        } else {
+          slot.innerHTML = '<svg aria-hidden="true"><use href="#paw"/></svg><b>Open</b>'
+        }
+        if (seat) seat.replaceWith(slot)
+        else roster.append(slot)
+      }
       text(
         'hint',
         canStart
           ? 'Steal ' + active.length + ' bells or put every keeper to sleep. Keepers win at dawn.'
-          : 'Join with at least two phones to start.',
+          : active.length
+            ? 'One more phone and the hunt can begin!'
+            : 'Join with two or more phones to start.',
       )
       button('start').disabled = !canStart
     } else {
@@ -230,7 +258,9 @@ function refresh() {
         .map((cat, i) => {
           const used = players.some((p) => p.id !== me && p.cat === i)
           return (
-            '<button data-cat="' +
+            '<button style="--ring:' +
+            cat.ring +
+            '" data-cat="' +
             i +
             '" aria-pressed="' +
             (mine.cat === i) +
@@ -244,6 +274,10 @@ function refresh() {
           )
         })
         .join('')
+      const portrait = el<HTMLImageElement>('chosenPortrait')
+      if (portrait.src !== museum.photos[mine.cat]) portrait.src = museum.photos[mine.cat]
+      text('chosenName', cats[mine.cat].name)
+      el('phone').style.setProperty('--ring', cats[mine.cat].ring)
       button('opt').setAttribute('aria-pressed', String(mine.volunteer))
       text(
         'odds',
@@ -327,7 +361,7 @@ function draw() {
       ? 'Keepers win at sunrise. The ghost needs ' + r.goal + ' bells.'
       : ghost
         ? 'Sneak close and tap Pounce. Steal ' + r.goal + ' bells.'
-        : 'Light the ghost. Wake your friends.',
+        : 'Survive until sunrise or drain the ghost’s hearts.',
   )
   sound.cue({ kind: ghost || host ? 'bell' : 'revive' }, false)
 }
@@ -414,7 +448,7 @@ function hunt(now: number) {
     ? 'Last keeper! Shine on a sleeping cat'
     : r.time <= 30
       ? 'Hold on until sunrise!'
-      : 'Stay together · Keep your lights ready'
+      : 'Survive until sunrise or drain the ghost’s hearts'
   if (asleep.length)
     goal = (r.lastStand ? 'Last keeper · ' : '') + 'Wake ' + cats[asleep[0].cat].name + ' with your light'
   if (asleep.length === 1 && asleep[0].wake) goal = 'Waking up in ' + asleep[0].wake.toFixed(1) + 's'
@@ -423,7 +457,7 @@ function hunt(now: number) {
   if (victim) goal = cats[victim.cat].name + ' grabbed! · ' + grab + 's'
   if (ghost) {
     const target = pounceTarget(r)
-    const ready = !!target && !r.escape && !r.pounce && !r.lit && !caught
+    const ready = !!target
     button('pounce').classList.toggle('ready', ready)
     goal = ready
       ? 'Pounce on ' + cats[target.cat].name + '!'
@@ -506,33 +540,41 @@ function hunt(now: number) {
       btn.disabled = !!(r.trick || r.effectTime || caught)
     })
 }
+function practiceCue(event: SoundEvent) {
+  sound.cue(event)
+  if (event.kind === 'scare') sound.feedback.play('scare', performance.now())
+}
 function frame(now: number) {
   requestAnimationFrame(frame)
 
   if (!room) {
     if (practice && museum && mode === 'hud' && !dialog.open && !document.hidden) {
-      practice.step(now, input, (e) => sound.cue(e))
+      practice.step(now, input, practiceCue)
       const { cat, state, unlimited } = practice
       const busy = practice.busy
       show('practicePower', !busy)
       show('practiceTrail', practice.following)
-      if (practice.following) {
-        text('practiceRange', practice.gap.toFixed(2) + ' away · Fear ' + cat.fear + '/5')
-        el('practiceRange').classList.toggle('near', cat.fear >= 4)
+      const ready = practice.following && !!pounceTarget(state.round)
+      if (practice.following && !busy) {
+        const status = state.round.lit ? 'Lit · Safe' : ready ? 'In reach' : 'Pounce ' + POUNCE
+        text('practiceRange', practice.gap.toFixed(2) + ' · ' + status)
+        el('practiceRange').classList.toggle('near', !state.round.lit && cat.fear >= 4)
       }
-      button('practicePounce').classList.toggle(
-        'inReach',
-        practice.following && !!pounceTarget(state.round),
-      )
+      button('practicePounce').classList.toggle('inReach', ready)
+      button('practicePounce').disabled = busy || (practice.following && !ready)
       show('practiceProgress', busy)
       if (busy)
         text(
           'practiceProgress',
           cat.caught
-            ? 'Grabbed! · ' + Math.max(0, state.round.hold - state.round.grab).toFixed(1) + 's'
+            ? 'Grabbed at ' +
+                practice.gap.toFixed(2) +
+                ' · ' +
+                Math.max(0, state.round.hold - state.round.grab).toFixed(1) +
+                's'
             : 'Asleep · Waking in ' + Math.ceil(cat.wake) + 's',
         )
-      for (const id of ['practicePounce', 'practiceScare']) button(id).disabled = busy
+      button('practiceScare').disabled = busy
       practiceCat.disabled = busy
       button('practiceMeow').disabled = cat.caught || cat.meow > 0
       for (const id of ['targeting', 'aim', 'focus', 'lamp']) show(id, !busy)
@@ -557,7 +599,7 @@ function frame(now: number) {
       sound.feedback.update(cat.fear, now, true)
       pulse(now)
       museum.lastPulse = sound.feedback.edge
-      museum.draw(state.round, 0, wide, state.serial, now, practice.closeUp)
+      museum.draw(state.round, 0, wide, state.serial, now, practice.closeUp, practice.following)
     }
     if (tour.playing) tour.frame()
     if (mode === 'home' && !dialog.open) {
@@ -735,7 +777,7 @@ button('practiceFollow').onclick = () => {
   paintFollow()
 }
 button('practiceHold').onclick = () => {
-  if (!practice?.following) return
+  if (!practice?.following || practice.busy) return
   practice.holding = !practice.holding
   paintFollow()
 }
@@ -743,9 +785,7 @@ button('practicePounce').onclick = () => {
   if (!practice || practice.busy) return
   if (wide) button('map').click()
   resetInput()
-  practice.pounce((event) => sound.cue(event))
-  paintFollow()
-  sound.feedback.play('scare', performance.now())
+  practice.pounce(practiceCue)
 }
 button('practiceMeow').onclick = () => {
   if (practice?.cat.down) input.meow = true

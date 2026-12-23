@@ -1,0 +1,501 @@
+/* A warm paper admission ticket beside the museum's night sky. */
+#lobby {
+  --aura: #7453c466;
+  background:
+    radial-gradient(ellipse at 68% 16%, var(--aura), transparent 56%),
+    linear-gradient(140deg, #090c2966, #0a1230cb 62%, #081028de);
+  text-align: center;
+  overflow: auto;
+}
+#lobby.atPark {
+  --aura: #0a92a461;
+}
+.festoon {
+  position: absolute;
+  inset: 0 0 auto;
+  height: min(12vh, 9vw);
+  pointer-events: none;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, #000 80%, transparent 95%);
+}
+.festoon:before,
+.festoon:after {
+  content: '';
+  width: 60%;
+  height: 200%;
+  position: absolute;
+  bottom: 40%;
+  left: -11%;
+  border-bottom: 2px solid #907559;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #fffdd4 2px, #ffcd66 4px, #ff991351 6px, transparent 16px)
+    center bottom -11px / 4vw 28px repeat-x;
+  filter: drop-shadow(0 0 7px #ffb94cc4);
+}
+.festoon:after {
+  left: 47%;
+  bottom: 49%;
+  transform: rotate(3deg);
+}
+.tvRoom {
+  position: relative;
+  display: grid;
+  grid-template-columns: 19em 35em;
+  align-items: center;
+  gap: 3.3em;
+  font-size: min(1.55vw, 2.36vh);
+}
+.invite {
+  --paper: #fff5d8;
+  padding: 1.6em 1.25em 1.25em;
+  position: relative;
+  border: 2px solid #ffdb91;
+  outline: 1px solid #ac713a8c;
+  outline-offset: -0.46em;
+  color: #241935;
+  background: linear-gradient(125deg, #ffe6ac, var(--paper) 25% 64%, #ffdc99);
+  border-radius: 1.15em;
+  filter: drop-shadow(0 0.7em 1.3em #04051e80);
+  transform: rotate(-2deg);
+}
+.invite .eyebrow {
+  color: #8f4c30;
+  font-size: 0.72em;
+  margin: 0;
+}
+.invite h2 {
+  font-size: 2.06em;
+  margin: 0.3em 0 0.48em;
+}
+#qr {
+  display: block;
+  margin: auto;
+  width: 14em !important;
+  height: auto !important;
+  border-radius: 0.6em;
+  box-shadow: 0 0 0 1px #9e663949;
+}
+.perforation {
+  position: relative;
+  border-top: 2px dashed #bb8558ab;
+  margin: 1.15em -0.8em 1em;
+}
+.perforation:before,
+.perforation:after {
+  content: '';
+  position: absolute;
+  width: 1em;
+  height: 1.8em;
+  top: -1em;
+  left: -0.65em;
+  background: #101634;
+  border-radius: 0 2em 2em 0;
+}
+.perforation:after {
+  left: auto;
+  right: -0.65em;
+  transform: rotate(180deg);
+}
+#roomCode {
+  display: block;
+  font-weight: 900;
+  letter-spacing: 0.094em;
+  font-size: 2.34em;
+  user-select: text;
+  margin: 0.04em 0 0.18em;
+}
+#link {
+  background: #2c2344;
+  color: #fff0cd;
+  padding: 0.62em 1.55em;
+  font-size: 0.83em;
+  border-radius: 2em;
+}
+#localHint {
+  color: #703f35;
+  font-size: 0.7em;
+  margin: 0.8em 1em 0;
+}
+#hallName {
+  font-size: 2.65em;
+  color: #fff0cc;
+  text-shadow:
+    0 0.06em #ae5c36,
+    0 0.1em #29182e,
+    0 0.1em 0.6em #120820;
+  margin: 0 0 0.5em;
+}
+#hallName:before,
+#hallName:after {
+  content: '✦';
+  font:
+    0.4em Georgia,
+    serif;
+  vertical-align: middle;
+  margin: 0 1.2em;
+  color: #ffdb8e;
+  text-shadow: 0 0 1em #ffb64c;
+}
+.venues,
+.huntActions,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.88em;
+}
+.venues button {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 4.3em;
+  justify-content: flex-start;
+  align-items: flex-end;
+  font:
+    900 1.29em/1 Fraunces,
+    Georgia,
+    serif;
+  letter-spacing: -0.03em;
+  padding: 0 0 0.6em 0.72em;
+  color: #fff5dc;
+  text-shadow: 0 2px 3px #0c0826;
+  border: 2px solid #939cbb82;
+  border-radius: 0.77em;
+  background:
+    linear-gradient(90deg, #131331d9, transparent 73%),
+    linear-gradient(transparent 52%, #07082297),
+    var(--view) center/cover;
+}
+#museumMap {
+  --view: url('./museum.svg');
+}
+#wavesMap {
+  --view: url('./midway.svg');
+}
+.venues button[aria-pressed='true'] {
+  border-color: #ffde84;
+  box-shadow:
+    0 0 0 2px #ffc658,
+    0 0 1em #eea14e50;
+}
+.venues button[aria-pressed='true']:after,
+#cats button[aria-pressed='true']:after {
+  content: '✓';
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 1.55em;
+  height: 1.55em;
+  top: 0.45em;
+  left: 0.52em;
+  background: #ffda78;
+  border-radius: 50%;
+  color: #311d34;
+  text-shadow: none;
+  font:
+    900 0.7em Nunito,
+    sans-serif;
+  box-shadow: 0 2px 5px #04051e70;
+}
+.row {
+  font-weight: 900;
+  justify-content: space-between;
+  margin: 1.45em 0 0.72em;
+  font-size: 0.94em;
+}
+.row > span {
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+}
+.row > span:first-child svg {
+  color: var(--amber);
+  transform: rotate(-16deg);
+}
+.row > span:last-child {
+  color: var(--mint);
+}
+#players {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.65em;
+}
+.seat {
+  height: 6.7em;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(
+    ellipse at 50% 64%,
+    color-mix(in srgb, var(--ring) 31%, #111833),
+    #0d1430 93%
+  );
+  border: 1px solid color-mix(in srgb, var(--ring) 65%, #25325a);
+  border-radius: 1em;
+  box-shadow:
+    inset 0 1px 2px #ffffff12,
+    0 4px 6px #02031c47;
+}
+.seat b {
+  font-size: 0.9em;
+  line-height: 1.16;
+  color: var(--ring);
+  font-weight: 900;
+}
+.seat img {
+  height: 4.65em;
+  filter: drop-shadow(0 0.18em 0.18em #05061ec4);
+}
+.seat small {
+  position: absolute;
+  top: 0.42em;
+  left: 0.58em;
+  margin: 0;
+  color: #c5cae1;
+  font-size: 0.58em;
+}
+.seat i {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 0.35em;
+  right: 0.34em;
+  height: 1.45em;
+  width: 1.45em;
+  border-radius: 50%;
+  color: #102638;
+  background: var(--mint);
+  box-shadow: 0 0 0.72em #40ebc878;
+}
+.seat i svg {
+  width: 1em;
+  height: 1em;
+}
+.seat.offline {
+  opacity: 0.58;
+  filter: grayscale(1);
+}
+.seat[data-seat='empty'] {
+  --ring: #adb5d6;
+  border: 1.5px dashed #a6b9eb57;
+  background: #0e183770;
+  box-shadow: none;
+  gap: 0.55em;
+}
+.seat[data-seat='empty'] b {
+  font-size: 0.8em;
+}
+.seat > svg {
+  width: 2em;
+  height: 2em;
+  color: #8297cc85;
+  transform: rotate(-15deg);
+}
+.seat:nth-child(even) > svg {
+  transform: rotate(14deg);
+}
+#hint {
+  font-size: 0.86em;
+  color: #d6dcf3;
+  margin: 1.06em 0 0.85em;
+}
+.huntActions .main {
+  min-height: 2.9em;
+  font-size: 1.09em;
+  gap: 1em;
+  flex: 1;
+}
+.huntActions .quiet {
+  padding: 0 1.2em;
+  margin: 0;
+}
+#start:disabled {
+  opacity: 0.7;
+}
+
+/* The phone shows the selected cat beside the volunteer switch. */
+.chooser {
+  border-color: #e7b87091;
+  background:
+    radial-gradient(ellipse at 80% 12%, color-mix(in srgb, var(--ring) 16%, #1b2443), transparent 60%),
+    var(--pane);
+}
+#cats button {
+  position: relative;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--ring) 22%, #14203f), #0d142f);
+}
+#cats button[aria-pressed='true'] {
+  box-shadow:
+    inset 0 0 1.6em #ffa7384f,
+    0 0 1em #ffb73036;
+}
+#cats button[aria-pressed='true']:after {
+  font-size: 0.94em;
+  top: 0.18em;
+  left: 0.17em;
+}
+.chosenCat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  margin-bottom: 0.75em;
+  text-align: left;
+}
+.chosenCat .eyebrow {
+  color: var(--ring);
+  font-size: 0.6em;
+  margin-bottom: 0.2em;
+}
+#chosenName {
+  font:
+    900 1.65em/1 Fraunces,
+    Georgia,
+    serif;
+}
+#chosenPortrait {
+  height: 5.1em;
+  filter: drop-shadow(0 0.27em 0.55em #081337);
+}
+#opt[aria-pressed='true'] {
+  color: var(--mint);
+  box-shadow: inset 0 0 0 1px var(--mint);
+  background: #12464f;
+}
+#opt span {
+  flex-shrink: 0;
+}
+#opt svg {
+  color: var(--mint);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .seat img {
+    animation: arrive 0.46s cubic-bezier(0.18, 0.8, 0.25, 1.5) both;
+  }
+  .seat i svg,
+  #opt[aria-pressed='true'] svg {
+    animation: float-wisp 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(0.5em) scale(0.38) rotate(-12deg);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes float-wisp {
+    from {
+      transform: translateY(-10%);
+    }
+    to {
+      transform: translateY(10%);
+    }
+  }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .chosenCat {
+    margin-bottom: 0.22em;
+  }
+  #chosenPortrait {
+    height: 13vh;
+  }
+  #chosenName {
+    font-size: 1.27em;
+  }
+  #odds {
+    margin: 0.48em 0 0.7em;
+  }
+  .choice .main {
+    min-height: 2.6em;
+  }
+  .choice .quiet {
+    margin: 0;
+  }
+  .tvRoom {
+    font-size: min(1.55vw, 2.54vh);
+  }
+  #lobby .huntActions button,
+  #lobby #link {
+    min-height: 30px;
+  }
+}
+@media (orientation: landscape) and (max-width: 675px) {
+  #phone .chooser {
+    padding-inline: 10px;
+    gap: 8px;
+    grid-template-columns: 1.98fr 1fr;
+  }
+  #cats button {
+    letter-spacing: -0.025em;
+    font-size: 1.46vw;
+  }
+  #opt {
+    padding-inline: 0.56em;
+    gap: 0.28em;
+    font-size: 0.85em;
+  }
+}
+@media (orientation: portrait) {
+  #lobby {
+    align-items: flex-start;
+  }
+  .tvRoom {
+    display: flex;
+    flex-direction: column;
+    gap: 1.45em;
+    font-size: min(2.53vw, 1.66dvh);
+    margin: 4.5em auto auto;
+  }
+  .invite {
+    display: grid;
+    grid-template-columns: 1fr 1.5fr;
+    align-items: center;
+    justify-items: center;
+    width: 34em;
+    padding: 1.1em;
+    transform: none;
+    font-size: 1em;
+  }
+  .invite .eyebrow:first-child,
+  .perforation {
+    display: none;
+  }
+  .invite h2 {
+    font-size: 1.6em;
+    margin: 0.2em 0 0.5em;
+  }
+  #qr {
+    grid-area: 1/1/5/2;
+    width: 11.2em !important;
+  }
+  #roomCode {
+    margin: 0;
+  }
+  #link {
+    font-size: 1.06em;
+  }
+  #localHint {
+    grid-column: 1/-1;
+    font-size: 1em;
+  }
+  .tvRoom .party {
+    width: 35em;
+  }
+  #hint,
+  .row,
+  .seat b,
+  .seat[data-seat='empty'] b {
+    font-size: 1.16em;
+  }
+  .huntActions button {
+    min-height: 42px !important;
+    font-size: 1.3em !important;
+  }
+  .chosenCat {
+    display: none;
+  }
+}

@@ -9,6 +9,8 @@ import { atmospherePass } from './haze.ts'
 import { coatVertex, coatFragment, paintCoat } from './velvet.ts'
 import { Lighting, glow, vertexSource, fragmentSource, beamEnd } from './lighting.ts'
 import { Expression } from './expression.ts'
+import { SpiritMotion, spiritVertex, spiritFragment } from './spirit.ts'
+import { FloorRings } from './rings.ts'
 import { intervals } from './feedback.ts'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
@@ -16,7 +18,18 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { groundPath } from './contours.ts'
 import { NightPark } from './park.ts'
 import { floorTilt, layouts } from './layout.ts'
-import { shuttle, onShuttle, distance, view, POUNCE, CAPACITY, REVIVE, REFILL, lampOn } from './game.ts'
+import {
+  shuttle,
+  onShuttle,
+  distance,
+  view,
+  lightning,
+  POUNCE,
+  CAPACITY,
+  REVIVE,
+  REFILL,
+  lampOn,
+} from './game.ts'
 import type { Actor, Point, Round } from './game.ts'
 import cats from './cats.json'
 
@@ -99,6 +112,9 @@ export class Museum {
   private tails = new Map(cats.map((_, i) => ['body' + i, this.faces.get('head' + i)!] as const))
   private pupils = new Map<string, [number, number, number]>()
   spirit: ShaderMaterial
+  private spiritMotion = new SpiritMotion()
+  private rings: FloorRings
+  private hands: Mesh[] = []
   ctx: CanvasRenderingContext2D
   serial = -1
   previous = 0
@@ -119,13 +135,16 @@ export class Museum {
       false,
     )
     this.scene = new Scene(this.engine)
+    this.rings = new FloorRings(this.scene)
     this.scene.clearColor = new Color4(0, 0, 0, 0)
     this.camera = new FreeCamera('lens', new Vector3(0, 0, -12), this.scene)
     this.camera.mode = Camera.ORTHOGRAPHIC_CAMERA
     this.ctx = overlay.getContext('2d')!
     this.light = new Lighting(this.scene, this.models)
     this.spirit = this.shader('mist', 2)
+    // Blender's outward faces have the opposite winding to Babylon's default.
     this.spirit.backFaceCulling = true
+    this.spirit.cullBackFaces = false
     this.spirit.needDepthPrePass = true
     this.water = this.shader('waves', 3)
     this.building = this.shader('stone', 1)
@@ -160,7 +179,9 @@ export class Museum {
       this.scene,
       hall === -1
         ? { vertexSource: coatVertex, fragmentSource: coatFragment }
-        : { vertexSource, fragmentSource },
+        : hall === 2
+          ? { vertexSource: spiritVertex, fragmentSource: spiritFragment }
+          : { vertexSource, fragmentSource },
       {
         attributes: ['position', 'normal', 'color'],
         uniforms: [
@@ -168,12 +189,15 @@ export class Museum {
           'viewProjection',
           'kind',
           'flash',
+          'dawn',
           'time',
           'opacity',
           'power',
           'dimensions',
           'park',
           'surge',
+          'tailTurn',
+          'attack',
           'burning',
           'expression',
           'pupil',
@@ -307,7 +331,13 @@ export class Museum {
       root.setEnabled(false)
     }
     this.coats.setFloat('kind', -1).setFloat('park', 0)
-    for (const sign of [-1, 1]) this.get('hand' + sign).parent = this.get('ghost')
+    const ghost = this.get('ghost')
+    ghost.setPivotPoint(new Vector3(0, 0.78, 0))
+    this.hands = [-1, 1].map((sign) => this.get('hand' + sign))
+    for (const hand of this.hands) {
+      hand.parent = ghost
+      hand.setEnabled(true)
+    }
     this.get('grand').position.set(layouts.grand.width / 2, 0, -layouts.grand.height / 2)
     this.engine.setSize(200, 200)
     this.frame(0, 0, 2.08, 0.155, 0.925)
@@ -363,6 +393,7 @@ export class Museum {
     const palette = JSON.stringify(cat)
     if (this.shown !== index) {
       this.closePortrait()
+      this.rings.flush()
       this.shown = index
       this.get('gallery').setEnabled(false)
       this.get('grand').setEnabled(false)
@@ -433,7 +464,15 @@ export class Museum {
     this.faces.get('head' + cat)?.startle()
   }
   hotspots: { x: number; y: number }[] = []
-  draw(raw: Round, me: number, zoomOut: boolean, serial: number, now: number, closeUp = false) {
+  draw(
+    raw: Round,
+    me: number,
+    zoomOut: boolean,
+    serial: number,
+    now: number,
+    closeUp = false,
+    following = false,
+  ) {
     const r = me === -1 ? view(raw, -1) : raw
     const c = this.ctx
     if (this.previous && now - this.previous > 71) this.slowFrames = Math.min(45, this.slowFrames + 2)
@@ -476,6 +515,7 @@ export class Museum {
         m.setVector2('dimensions', dimensions)
       this.serial = serial
       for (const face of this.faces.values()) face.reset()
+      this.spiritMotion.reset()
       this.asleepAt.clear()
       this.power = r.dark ? 0 : 1
       this.light.reset()
@@ -484,22 +524,29 @@ export class Museum {
     const dt = clamp((now - this.previous) / 1000, 0, 0.12)
     this.previous = now
     const t = gentle.matches ? 0 : now * 0.001
+    const dawn = ease(1 - r.time / 30)
+    this.building.setFloat('dawn', dawn)
+    this.water.setFloat('dawn', dawn)
     const team = r.keepers.filter((k) => k.online)
     const hunter = me === r.ghostId
     const self = hunter ? r.ghost : team.find((k) => k.id === me)
     const full = zoomOut || !self || hunter
     const tilt = floorTilt(full)
     const phoneMap = full && !!self
-    const width = phoneMap
+    let width = phoneMap
       ? Math.max(1.6 * W, (1.145 * H * w) / h)
       : full
         ? Math.max(W + 1.9, (1.0725 * H * w) / h)
         : closeUp
-          ? Math.max(3.25, (3.1 * w) / h)
+          ? Math.max(3.25, ((self?.caught ? 3.68 : 3.1) * w) / h)
           : Math.max(10.5, (6.15 * w) / h)
     let x = W / 2,
       y = H * (phoneMap ? 0.435 : 0.465)
-    if (self && !full && closeUp) {
+    if (self?.caught && !full) {
+      // Keep the lunging ghost clear of the phone's status bar.
+      x = self.x
+      y = self.y - (closeUp ? 2.09 : 1.38)
+    } else if (self && !full && closeUp) {
       x = self.x
       y = self.y - 0.93
     } else if (self && !full) {
@@ -515,6 +562,7 @@ export class Museum {
     const mode = full ? -3 : closeUp ? -4 : me
     if (this.anchor?.mode === mode && !gentle.matches) {
       const f = Math.exp(-dt * 16)
+      if (closeUp && !full) width += f * (this.anchor.width - width)
       x += f * (this.anchor.x - x)
       y += f * (this.anchor.y - y)
     }
@@ -530,11 +578,7 @@ export class Museum {
     this.coats.setFloat('power', this.power).setFloat('surge', tilt).setFloat('park', +park)
     if (hunter)
       this.hotspots = targets.map((s, i) => ({ x: px(s) / pixel, y: py(s, i < 4 ? 1 : 0.4) / pixel }))
-    const elapsed = 0.82 - r.flash
-    const flash =
-      gentle.matches || !r.flash
-        ? 0
-        : Math.exp(-(((elapsed - 0.13) / 0.1) ** 2)) + 0.54 * Math.exp(-(((elapsed - 0.395) / 0.15) ** 2))
+    const flash = gentle.matches ? 0 : lightning(r.flash)
     for (const m of [this.art, this.spirit, this.building, this.coats])
       m.setFloat('time', t).setFloat('flash', flash)
     if (this.radarCanvas && now - this.lastRadar > 80) {
@@ -613,7 +657,8 @@ export class Museum {
       root.position.set(k.x + 0.12 * fold, deck + 0.045 + Math.abs(step) * 0.053 + jump, -k.y)
       const face = k.a - Math.PI / 2
       const facing = face - 0.37 * Math.sin(face)
-      root.rotation.y = facing - fold * Math.atan2(Math.sin(facing), Math.cos(facing))
+      const recoil = k.caught && k.id === me ? (gentle.matches ? 1 : ease(r.grab / 0.31)) : 0
+      root.rotation.y = facing - Math.max(fold, recoil) * Math.atan2(Math.sin(facing), Math.cos(facing))
       pose.update(k, r, movement, root.rotation.y, t, dt, gentle.matches)
       if (falling) {
         pose.blink = Math.max(pose.blink, ease((0.46 - remaining) / 0.24))
@@ -691,29 +736,25 @@ export class Museum {
     this.light.update(r, me, now)
     const ghost = this.get('ghost'),
       g = r.ghost,
-      showGhost = g.x >= 0
-    this.spirit.setFloat('opacity', me === r.ghostId ? 0.96 : clamp(r.opacity ?? 1, 0, 1))
-    const hit = r.lit ? 1 : 0
-    for (const s of [-1, 1]) {
-      const hand = this.get('hand' + s)
-      hand.setEnabled(showGhost)
-      hand.position.set(
-        s * (0.435 - hit * 0.263),
-        0.645 + hit * 0.17 + 0.034 * Math.sin(t * 4 + s),
-        -0.046 - hit * 0.382,
-      )
-      hand.rotation.z = s * (0.93 - hit * 0.65)
-    }
+      showGhost = g.x >= 0 && (hunter || (r.opacity ?? 1) > 0)
+    if (!showGhost && ghost.isEnabled()) this.spiritMotion.reset()
     ghost.setEnabled(showGhost)
-    ghost.scaling.setAll(phoneMap ? (big ? 1.86 : 1.47) : big && full ? 1.23 : 1)
-    ghost.position.set(
-      g.x + hit * 0.048 * Math.sin(t * 45),
-      0.22 + 0.107 * Math.sin(t * 3) + hit * 0.137,
-      -g.y,
-    )
-    ghost.rotation.z = hit * 0.106 * Math.sin(t * 23)
-    ghost.rotation.y = (g.a - Math.PI / 2) * 0.31
-    ghost.rotation.x = r.lit ? 0.6 : 0.29
+    if (showGhost) {
+      this.spirit.setFloat('opacity', me === r.ghostId ? 0.96 : clamp(r.opacity ?? 1, 0, 1))
+      ghost.scaling.setAll(phoneMap ? (big ? 1.86 : 1.47) : big && full ? 1.23 : 1)
+      const victim = team.find((k) => k.id === r.victim)
+      this.spiritMotion.pose(
+        r,
+        ghost,
+        this.hands,
+        this.spirit,
+        tilt,
+        t,
+        dt,
+        gentle.matches,
+        victim && this.puppets[victim.cat],
+      )
+    }
     for (const [i, s] of stations.entries()) {
       const m = this.get('cell' + i)
       m.setEnabled(r.active.includes(i))
@@ -735,14 +776,10 @@ export class Museum {
       m.setEnabled(shut)
       m.position.set(x, shut && !gentle.matches ? Math.max(0, r.effectTime - 3.82) * 6 : 0, -y)
     }
-    this.scene.render()
     c.clearRect(0, 0, w, h)
     const ring = (p: Point, rad: number, color: string, thickness: number, f = 1) => {
-      c.beginPath()
-      c.ellipse(px(p), py(p, 0.04), rad * scale, rad * scale * tilt, 0, -Math.PI / 2, TAU * f - Math.PI / 2)
-      c.lineWidth = Math.max(1, thickness * scale)
-      c.strokeStyle = color
-      c.stroke()
+      const deck = movement.some((s, i) => i < hall.rails.length && onShuttle(p, s))
+      this.rings.add(p, deck ? 0.16 : 0.04, rad, Math.max(1 / scale, thickness), color, c.globalAlpha, f)
     }
     const label = (p: Point, text: string, color: string, z: number, size = 0.32) => {
       c.font = '1000 ' + Math.max(12 * pixel, size * scale) + 'px Nunito'
@@ -812,25 +849,12 @@ export class Museum {
       if (r.effect < 4) ring(s, 1 + ((t * 2) % 1.8), '#ffae8988', 0.053)
       label(s, r.effect < 4 ? (park ? 'HAUNTED!' : 'RATTLE!') : 'SLAM!', '#ffb09a', 2.29, 0.34)
     }
+    if (following && self && !self.down && !self.caught)
+      ring(self, POUNCE, r.lit ? '#78ffe8bf' : '#ff946cb3', 0.036)
     for (const k of r.keepers) {
       if (!k.online || (closeUp && !full)) continue
       const color = cats[k.cat].ring
-      // The lantern is carried in front of the floor indicator.
-      c.save()
-      if (!k.down) {
-        const source = this.light.emitters[k.cat]
-        c.beginPath()
-        c.rect(0, 0, w, h)
-        c.moveTo(px(source) + scale * 0.18, py(source))
-        c.arc(px(source), py(source), scale * 0.18, 0, TAU)
-        c.clip('evenodd')
-      }
-      c.beginPath()
-      c.ellipse(px(k), py(k, 0.04), scale * 0.51, scale * 0.51 * tilt, 0, 0, Math.PI)
-      c.lineWidth = 0.049 * scale
-      c.strokeStyle = color
-      c.stroke()
-      c.restore()
+      ring(k, 0.51, color, 0.049)
       if (k.down) {
         label(
           k,
@@ -848,7 +872,7 @@ export class Museum {
         continue
       }
       if (k.caught) {
-        label(k, 'HELP!', '#ff887e', 2.4, 0.48)
+        if (k.id !== me && !hunter) label(k, 'HELP!', '#ff887e', 2.4, 0.48)
         ring(k, 0.82, '#ff5656', 0.117, r.grab / r.hold)
         continue
       }
@@ -885,11 +909,10 @@ export class Museum {
           c.lineWidth = 1.8 * pixel
           c.stroke()
         }
-      } else {
-        const name = k.id === me ? 'YOU' : cats[k.cat].name
+      } else if (k.id !== me || k.fear) {
         label(
           k,
-          k.fear ? (k.fear >= 4 ? '!' : '?') : name,
+          k.fear ? (k.fear >= 4 ? '!' : '?') : cats[k.cat].name,
           k.fear >= 4 ? '#ff926c' : color,
           phoneMap && big ? 3.15 : 2.14,
           k.fear ? 0.48 : 0.31,
@@ -899,19 +922,19 @@ export class Museum {
     if (showGhost) {
       c.save()
       c.globalAlpha = r.opacity ?? 1
-      glow(c, px(g), py(g, 0.78), scale * 1.35, r.lit ? '#ffe17088' : '#67ffed55')
-      if (hunter && r.victim >= 0) {
-        const cat = team.find((k) => k.id === r.victim)
-        if (cat) {
-          c.strokeStyle = '#ffd38e'
-          c.beginPath()
-          c.lineWidth = 2 * pixel
-          c.moveTo(px(g), py(g, 1))
-          c.lineTo(px(cat), py(cat, 0.75))
-          c.stroke()
-          ring(g, 1.52, '#ffcb78', 0.12, r.grab / r.hold)
-        }
-      }
+      const radius = scale * ghost.scaling.x
+      const center = { x: ghost.position.x, y: -ghost.position.z }
+      const gx = px(center),
+        gy = py(center, ghost.position.y + 0.78)
+      const aura = c.createRadialGradient(gx, gy, 0, gx, gy, radius * 1.24)
+      aura.addColorStop(0.24, '#7bffff00')
+      aura.addColorStop(0.46, r.lit ? '#ffe39859' : '#4dffe947')
+      aura.addColorStop(1, '#60ffe800')
+      c.fillStyle = aura
+      c.fillRect(gx - radius * 1.25, gy - radius * 1.25, radius * 2.5, radius * 2.5)
+      if (!gentle.matches && (hunter || r.lit))
+        this.spiritMotion.shimmer(c, gx, gy, radius, t, ghost, tilt, this.light.emitters, px, py)
+      if (hunter && r.victim >= 0) ring(g, POUNCE, '#ffcb78', 0.12, r.grab / r.hold)
       if (r.escape) ring(g, 0.9, '#cbbcff', 0.053, r.escape / 2.25)
       if (r.dash > 4.6 && !gentle.matches) {
         const fade = (r.dash - 4.6) / 0.4
@@ -922,22 +945,9 @@ export class Museum {
         }
         c.globalAlpha = 1
       }
-      if (r.lit) {
-        for (let i = 0; i < 12; i++) {
-          const a = (i * TAU) / 12 + t,
-            rad = (0.7 + 0.17 * Math.sin(5 * t + i)) * scale
-          c.fillStyle = '#ffed96'
-          c.fillRect(
-            px(g) + rad * Math.cos(a),
-            py(g, 0.8) + rad * Math.sin(a),
-            scale * 0.055,
-            scale * 0.055,
-          )
-        }
-      }
-      c.restore()
       if (r.lit) label(g, 'LIT', gold, 2.43)
-      if (me === r.ghostId) {
+      c.restore()
+      if (me === r.ghostId && r.victim < 0) {
         ring(g, POUNCE, '#80fde2bf', 0.06)
         const a = g.a
         const arrow = { x: g.x + 0.95 * Math.cos(a), y: g.y + 0.95 * Math.sin(a) }
@@ -972,5 +982,7 @@ export class Museum {
         c.restore()
       }
     }
+    this.rings.flush()
+    this.scene.render()
   }
 }

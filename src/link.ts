@@ -1,5 +1,16 @@
 import { terrain } from './layout.ts'
-import { carryKeepers, walk, clear, ray, distance, type Input, type Round, type Actor } from './game.ts'
+import {
+  carryKeepers,
+  walk,
+  clear,
+  ray,
+  distance,
+  reveal,
+  sees,
+  type Input,
+  type Round,
+  type Actor,
+} from './game.ts'
 
 // Encode only the changing fields of an already filtered player view. A
 // dropped patch cannot be applied to the wrong baseline, even on a rejoin.
@@ -284,6 +295,14 @@ export class Motion {
       this.poses.set(p.id, target)
       return target
     }
-    return { ...r, ghost: pose(r.ghost), keepers: r.keepers.map(pose) }
+    const prediction = { ...r, ghost: pose(r.ghost), keepers: r.keepers.map(pose) }
+    if (id !== r.ghostId && prediction.ghost.x >= 0) {
+      // Turning or switching off the lamp hides the ghost immediately. Local
+      // prediction can only reduce the visibility granted by the TV.
+      prediction.opacity = Math.min(r.opacity ?? 1, reveal(prediction, id))
+      const self = prediction.keepers.find((k) => k.id === id)
+      prediction.lit = !!self && r.lit && sees(self, prediction.ghost, board)
+    }
+    return prediction
   }
 }

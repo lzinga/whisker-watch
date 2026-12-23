@@ -264,31 +264,49 @@ export function ray(p: Point, a: number, range: number, board: Terrain = hall) {
   }
   return hit
 }
+export function beamStrength(p: Actor, g: Point, board: Terrain = hall) {
+  if (!lampOn(p)) return 0
+  const [range, half] = lens(p)
+  const d = distance(p, g)
+  if (d >= range) return 0
+  if (d === 0) return 1
+  const a = Math.atan2(g.y - p.y, g.x - p.x)
+  const across = (1 - Math.cos(a - p.a)) / (1 - Math.cos(half))
+  if (across >= 1 || ray(p, a, d, board) < d) return 0
+  // Feather both the sides and the length of the cone, including Focus.
+  // The light around a cat's feet is decorative and never reveals a pursuer.
+  return (1 - (d / range) ** 2) ** 1.2 * (1 - across ** 2)
+}
 export function sees(p: Actor, g: Point, board: Terrain = hall) {
-  const a = Math.atan2(g.y - p.y, g.x - p.x),
-    d = distance(p, g),
-    [range, half] = lens(p)
-  return (
-    lampOn(p) && d <= range && (d < 0.34 || Math.cos(a - p.a) >= Math.cos(half)) && ray(p, a, d, board) >= d
-  )
+  return beamStrength(p, g, board) > 0
+}
+export function lightning(remaining: number) {
+  if (remaining <= 0) return 0
+  const t = 0.82 - remaining
+  const pulse = (center: number, width: number) => Math.max(0, 1 - ((t - center) / width) ** 2) ** 2
+  return pulse(0.13, 0.16) + 0.54 * pulse(0.395, 0.18)
 }
 export function reveal(r: Round, id: number) {
-  if (id === r.ghostId || r.result) return 1
   const tv = id === -1
-  const storm = 0.57 * Math.min(1, r.flash / 0.36)
-  let intensity = tv ? storm : 0
+  if (!tv && (id === r.ghostId || r.result)) return 1
+  const storm = 0.32 * lightning(r.flash)
+  const board = terrain(r)
+  let glimpse = 0
+  let intensity = 0
   for (const k of r.keepers) {
     if (!k.online || k.down || (!tv && k.id !== id)) continue
-    const d = distance(k, r.ghost),
-      a = Math.atan2(r.ghost.y - k.y, r.ghost.x - k.x)
-    if (d > 9 || ray(k, a, d, terrain(r)) < d) continue
-    intensity = Math.max(intensity, storm)
-    if (!sees(k, r.ghost, terrain(r))) continue
-    const [range, half] = lens(k)
-    const edge = Math.min(range - d, (half - Math.acos(Math.cos(k.a - a))) * d)
-    intensity = Math.max(intensity, 0.42 + 0.58 * Math.min(1, Math.max(0, edge) / 0.36))
+    // Only the keeper actually in the ghost's grasp gets a private view.
+    if (!tv && k.caught && k.id === r.victim) return 1
+    // A flash on the TV needs a keeper with the same clear sightline as on a phone.
+    if (storm && !glimpse) {
+      const d = distance(k, r.ghost)
+      const a = Math.atan2(r.ghost.y - k.y, r.ghost.x - k.x)
+      if (d <= 9 && ray(k, a, d, board) >= d) glimpse = storm
+    }
+    const light = beamStrength(k, r.ghost, board)
+    intensity += (1 - intensity) * light
   }
-  return intensity
+  return Math.max(glimpse, intensity)
 }
 export function view(r: Round, id: number): Round {
   if (id === r.ghostId) return r
@@ -365,6 +383,7 @@ function release(r: Round) {
   r.pounce = 3
 }
 export function pounceTarget(r: Round) {
+  if (r.lit || r.escape || r.pounce || r.victim !== -1) return
   return r.keepers
     .filter(
       (k) =>
@@ -503,7 +522,9 @@ export function refill(r: Round, k: Actor, dt: number, emit: Emit) {
   r.active[slot] = free[Math.floor(Math.random() * free.length)]
   emit({ kind: 'charge', only: [k.id] })
 }
-export function beginGrab(r: Round, k: Actor, emit: Emit) {
+export function tryPounce(r: Round, emit: Emit) {
+  const k = pounceTarget(r)
+  if (!k) return false
   const g = r.ghost
   r.victim = k.id
   k.caught = true
@@ -513,6 +534,7 @@ export function beginGrab(r: Round, k: Actor, emit: Emit) {
   g.a = Math.atan2(k.y - g.y, k.x - g.x)
   emit({ kind: 'pounce', only: [g.id] })
   emit({ kind: 'scare', only: [k.id], voice: nextYowl() })
+  return true
 }
 
 export function grasp(r: Round, k: Actor, dt: number, emit: Emit) {
@@ -619,12 +641,7 @@ export function tick(r: Round, inputs: Map<number, Input>, dt: number, emit: Emi
       }
     }
   }
-  if (cmd.pounce && !r.pounce && !r.escape && !r.lit && r.victim === -1) {
-    const k = pounceTarget(r)
-    if (k) {
-      beginGrab(r, k, emit)
-    }
-  }
+  if (cmd.pounce) tryPounce(r, emit)
   for (const k of team)
     if (k.down && !k.wake) {
       // Recovery decays slowly in the dark so another keeper can take over.

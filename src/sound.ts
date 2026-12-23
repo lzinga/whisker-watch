@@ -14,6 +14,7 @@ const common = [
   ...yowls,
   'sting',
   'sting2',
+  'foley/lantern-hit',
   'foley/ghost',
   'foley/cry',
   'foley/breath',
@@ -50,6 +51,10 @@ export class Sound {
   passing?: AudioBufferSourceNode
   fade?: { old: number; elapsed: number }
   pressure = 0
+  private welcomeAt = 0
+  private melody?: GainNode
+  private beamAt = -Infinity
+  private answerAt = Infinity
   beatAt = 0
   whisperAt = 0
   rattleAt = 0
@@ -93,6 +98,7 @@ export class Sound {
     this.feedback.enabled = this.settings.buzz
     if (!this.settings.buzz) this.feedback.cancel()
     if (this.fx) this.fx.gain.value = this.settings.effects ? 1 : 0
+    if (this.melody) this.melody.gain.value = +this.settings.music
     if (!this.settings.music) this.decks.forEach((d) => d.audio.pause())
     else if ((this.host || this.menu) && this.track >= 0) this.play(this.track)
   }
@@ -118,6 +124,11 @@ export class Sound {
       this.fx.connect(this.out!)
     }
     if (host && !this.space) this.space = new Ambience(ac, this.fx, this.files)
+    if (host && !this.melody) {
+      this.melody = ac.createGain()
+      this.melody.gain.value = +this.settings.music
+      this.melody.connect(this.out!)
+    }
     if (ac.state !== 'running') ac.resume().catch(() => {})
     if ((host || this.menu) && !this.decks.length) {
       this.filter = ac.createBiquadFilter()
@@ -195,7 +206,9 @@ export class Sound {
     if (active) this.wasDark = place.dark
     if (place.dark || !place.park || !active) this.stopTrain()
     else if (place.train > 0.33 && now > this.trainAt) this.train(0.08 + 0.118 * place.train, now)
-    if (nearest < 1.85 && now > this.beatAt) {
+    const lighting = active && !!r?.lit
+    if (!lighting) this.answerAt = Infinity
+    if (nearest < 1.85 && !lighting && now > this.beatAt) {
       const danger = 1 - nearest / 1.85
       this.note(91, 46, 0.2, 0, 0.062 + 0.06 * danger)
       this.note(68, 40, 0.22, 0.143, 0.053)
@@ -205,6 +218,11 @@ export class Sound {
       this.beatAt = now + 710 - 330 * danger
     }
     if (!this.settings.music || this.track < 0) return
+    // Answer the opening bells with a quieter phrase while the team holds aim.
+    if (lighting && ac.currentTime >= this.answerAt && this.melody) {
+      this.phrase([784, 659, 1047], 0.044, 0.14)
+      this.answerAt = ac.currentTime + 1.4
+    }
     const rate = active ? 0.96 + this.pressure * 0.24 : 1
     const level = active
       ? place.dark
@@ -216,7 +234,12 @@ export class Sound {
           ? 0.09
           : 0.3
     const duck = now < this.duck
-    this.master!.gain.setTargetAtTime(level * (duck ? 0.32 : 1), ac.currentTime, duck ? 0.028 : 0.26)
+    const reward = lighting || ac.currentTime - this.beamAt < 0.62
+    this.master!.gain.setTargetAtTime(
+      level * (duck ? 0.32 : reward ? 0.57 : 1),
+      ac.currentTime,
+      duck ? 0.028 : reward ? 0.06 : 0.26,
+    )
     this.filter!.frequency.setTargetAtTime(
       place.dark ? 720 : active ? 4700 + 13200 * this.pressure : 15000,
       ac.currentTime,
@@ -255,6 +278,10 @@ export class Sound {
     // Sever old one-shots too, including notes scheduled to start after closing a preview.
     this.fx?.disconnect()
     this.fx = undefined
+    this.melody?.disconnect()
+    this.melody = undefined
+    this.beamAt = -Infinity
+    this.answerAt = Infinity
     this.wasDark = false
     this.venue = 'museum'
     this.trainAt = this.beatAt = 0
@@ -309,9 +336,25 @@ export class Sound {
     if (limit) sound.stop(start + limit)
     return sound
   }
-  note(hz: number, end = hz, length = 0.12, delay = 0, volume = 0.06, type: OscillatorType = 'sine') {
+  private phrase(notes: number[], volume: number, spacing: number, delay = 0) {
+    if (!this.melody || !this.settings.music) return
+    for (const [i, hz] of notes.entries()) {
+      const start = delay + i * spacing
+      this.note(hz, hz, 0.57, start, volume, 'sine', this.melody)
+      this.note(hz * 2.002, hz * 2, 0.22, start, volume * 0.26, 'sine', this.melody)
+    }
+  }
+  note(
+    hz: number,
+    end = hz,
+    length = 0.12,
+    delay = 0,
+    volume = 0.06,
+    type: OscillatorType = 'sine',
+    bus = this.fx,
+  ) {
     const ac = this.context
-    if (!ac || !this.fx || !this.settings.effects) return
+    if (!ac || !bus || (bus === this.fx && !this.settings.effects)) return
     const sound = ac.createOscillator(),
       gain = ac.createGain(),
       start = ac.currentTime + delay
@@ -321,7 +364,7 @@ export class Sound {
     gain.gain.setValueAtTime(0, start)
     gain.gain.linearRampToValueAtTime(volume, start + 0.008)
     gain.gain.exponentialRampToValueAtTime(0.0001, start + length)
-    sound.connect(gain).connect(this.fx!)
+    sound.connect(gain).connect(bus)
     sound.start(start)
     sound.stop(start + length + 0.02)
   }
@@ -352,7 +395,21 @@ export class Sound {
   cue({ kind, ride, voice }: SoundEvent, vibrate = true) {
     if (document.hidden) return
     if (!this.host && vibrate) this.feedback.play(kind, performance.now())
-    if (kind === 'storm') {
+    if (kind === 'join') {
+      if (!this.host || !this.context || !this.settings.effects) return
+      // Stagger the little bell runs when several phones scan at once.
+      const now = this.context.currentTime
+      const delay = Math.min(0.72, Math.max(0, this.welcomeAt - now))
+      this.welcomeAt = now + delay + 0.22
+      for (const [i, hz] of [659, 880, 1318].entries()) {
+        this.note(hz * 0.94, hz, 0.41, delay + 0.078 * i, 0.093 - i * 0.012)
+        this.note(hz * 2, hz * 2, 0.19, delay + 0.078 * i, 0.022)
+      }
+      if (delay < 0.2) {
+        const meow = this.sample('silas', 0.3, delay + 0.135)
+        if (meow) meow.playbackRate.value = 1.24
+      }
+    } else if (kind === 'storm') {
       if (!this.host) return
       this.sample('foley/switch', 0.125, 0.045)
       this.sample('foley/arc', 0.093, 0.109)
@@ -409,8 +466,15 @@ export class Sound {
       this.sample('foley/arc', 0.15, 0.13)
       this.sweep(1930, 125, 0.69, 0.19)
     } else if (kind === 'beam') {
-      this.note(730, 1190, 0.26)
-      this.note(1460, 2200, 0.29, 0.04, 0.023)
+      const now = this.context?.currentTime
+      if (now === undefined || now - this.beamAt < 0.65) return
+      this.beamAt = now
+      this.sample('foley/lantern-hit', this.host ? 0.55 : 0.31)
+      if (this.host && this.melody && this.settings.music) {
+        // Let the impact land before the music answers.
+        this.phrase([392, 523, 659, 1047], 0.052, 0.088, 0.14)
+        this.answerAt = now + 0.83
+      }
     } else if (kind === 'dash') {
       this.note(810, 99, 0.3, 0, 0.08, 'triangle')
       this.sweep(2900, 210, 0.52, 0.24)

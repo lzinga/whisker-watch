@@ -1,28 +1,22 @@
-// Keep the canvas registered to the same cover rectangle as the painted title.
-// Drawing at half resolution is sufficient for the glows, even on retina phones.
+import { animateCast } from './title-cast.ts'
+
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 let last = -100
+const painting = document.querySelector<HTMLImageElement>('#painting')!
+const motion = document.querySelector<HTMLCanvasElement>('#menuMotion')!.getContext('2d')!
+const c = document.querySelector<HTMLCanvasElement>('#menuLight')!
+const ctx = c.getContext('2d')!
+
 export function lightTitle(now: number) {
-  const c = document.querySelector<HTMLCanvasElement>('#menuLight')
-  if (!c) return
-  const w = innerWidth,
-    h = innerHeight,
-    portrait = w <= h
-  const resize = c.width !== Math.ceil(w * 0.72) || c.height !== Math.ceil(h * 0.72)
-  if (!resize && ((last !== Infinity && now - last < 42) || (still.matches && last === Infinity))) return
+  if (!painting.naturalWidth || document.hidden) return
+  if (still.matches && last === Infinity) return
+  if (last !== Infinity && now - last < 30) return
   last = still.matches ? Infinity : now
-  if (resize) {
-    c.width = Math.ceil(w * 0.72)
-    c.height = Math.ceil(h * 0.72)
-  }
-  const ctx = c.getContext('2d')!,
-    t = still.matches ? 0 : now * 0.001
-  const k = portrait ? (h * 0.62) / 768 : Math.max(w / 1366, h / 768)
-  const x = (w - 1366 * k) * (portrait ? 0.76 : w / h <= 1.35 ? 0.57 : 0.5)
-  const y = portrait ? 0 : (h - 768 * k) * 0.5
+  const t = still.matches ? 0 : now * 0.001
+  const { dx, dy } = animateCast(motion, painting, t, still.matches)
   ctx.resetTransform()
   ctx.clearRect(0, 0, c.width, c.height)
-  ctx.setTransform(0.72 * k, 0, 0, 0.72 * k, 0.72 * x, 0.72 * y)
+  ctx.scale(c.width / 1672, c.height / 941)
   const halo = (x: number, y: number, r: number, color: string, alpha: number) => {
     ctx.globalAlpha = alpha
     const light = ctx.createRadialGradient(x, y, 0, x, y, r)
@@ -32,13 +26,13 @@ export function lightTitle(now: number) {
     ctx.fillRect(x - r, y - r, r * 2, r * 2)
   }
   const fire = 0.72 + 0.095 * Math.cos(t * 3.8) + 0.08 * Math.sin(t * 6.4) + 0.045 * Math.sin(14 * t)
-  halo(667, 461, 146, '#ff9423', 0.44 * fire)
-  halo(667, 461, 61, '#fff09b', 0.8 * fire)
-  halo(674, 146, 83, '#ffb637', 0.25 * fire)
-  halo(753, 92, 131, '#9cfaff', 0.21 + 0.06 * Math.sin(t * 0.77))
-  halo(1003, 203, 140, '#64ffdb', 0.2 + 0.077 * Math.sin(t * 1.17))
+  halo(885, 640, 160, '#ff9423', 0.46 * fire)
+  halo(885, 640, 69, '#fff09b', 0.79 * fire)
+  halo(770, 161, 82, '#ffb637', 0.23 * fire)
+  halo(842, 107, 140, '#9cfaff', 0.21 + 0.06 * Math.sin(t * 0.77))
+  halo(1145 + dx, 146 + dy, 117, '#64ffdb', 0.19 + 0.08 * Math.sin(t * 1.17))
   ctx.save()
-  ctx.translate(663, 641)
+  ctx.translate(893, 850)
   ctx.scale(0.42, 1)
   halo(0, 0, 120, '#ff9b26', 0.41 * fire)
   ctx.restore()
@@ -47,11 +41,11 @@ export function lightTitle(now: number) {
     const tail = i < 34
     const p = (i * 0.6180339 + t * (tail ? 0.064 : 0.024)) % 1
     const a = tail
-      ? 1025 + p * 114 + 24 * Math.cos(i * 23 + t)
-      : 395 + ((i * 313.77) % 911) + 11 * Math.sin(t * 0.4 + i)
-    const b = tail ? 207 + p * 102 + 27 * Math.sin(i * 1.9 + t) : 690 - p * 685
+      ? 1170 + dx * (1 - p) + p * 175 + 12 * Math.cos(i * 23 + t)
+      : 455 + ((i * 313.77) % 1187) + 11 * Math.sin(t * 0.4 + i)
+    const b = tail ? 193 + dy * (1 - p) - p * 24 + 16 * Math.sin(i * 1.9 + t) : 905 - p * 892
     const f = Math.sin(p * Math.PI) ** 2 * (0.61 + 0.37 * Math.cos(t * 1.54 + 2 * i))
-    if ((a > 726 && a < 972 && b > 240 && b < 402) || (a > 1040 && a < 1220 && b > 340 && b < 485)) continue
+    if (!tail && ((a > 845 && b > 205 && b < 360) || (a > 510 && b > 405 && b < 650))) continue
     const r = (tail ? 2.05 : 1.56) * f + 0.31
     halo(a, b, r * 6, tail ? '#5effd0' : '#ffb32e', f * 0.63)
     ctx.globalAlpha = f

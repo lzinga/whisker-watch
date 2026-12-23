@@ -1,4 +1,5 @@
 import { layouts } from '../src/layout.ts'
+import { Practice } from '../src/practice.ts'
 import cats from '../src/cats.json' with { type: 'json' }
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,6 +19,7 @@ import {
   shuttle,
   hall,
   idle,
+  POUNCE,
 } from '../src/game.ts'
 const seats = (n = 2) =>
   Array.from({ length: n }, (_, i) => ({ id: i, cat: i, online: true, volunteer: false }))
@@ -144,6 +146,46 @@ test('reviving a tethered spirit preserves the bell and protects only that keepe
   run(r, 0.1, { 0: { pounce: true } })
   assert.equal(r.victim, friend.id)
   assert.equal(k.caught, false)
+})
+test('light blocks a pounce and only the grabbed keeper sees the unlit attack', () => {
+  const r = round(3)
+  const [cat, friend] = r.keepers
+  place(cat, { x: 4, y: 2 })
+  place(friend, { x: 10, y: 2 })
+  place(r.ghost, { x: 5, y: 2 })
+  run(r, 1 / 60, { 0: { pounce: true } })
+  assert.ok(r.lit)
+  assert.equal(r.victim, -1)
+  cat.a = Math.PI
+  run(r, 1 / 60, { 0: { pounce: true } })
+  assert.equal(r.victim, cat.id)
+  assert.equal(view(r, cat.id).ghost.x, 5)
+  assert.equal(view(r, friend.id).ghost.x, -100)
+  assert.equal(view(r, -1).ghost.x, -100)
+})
+test('practice follows the same range, light and hold rules and resumes after waking', () => {
+  const practice = new Practice(0, 'gallery')
+  const r = practice.state.round
+  const step = (now) => practice.step(now, { ...idle }, () => {})
+  place(practice.cat, { x: 4, y: 2 })
+  practice.toggleFollow()
+  place(r.ghost, { x: 4 + POUNCE + 0.1, y: 2 })
+  step(100)
+  assert.ok(!practice.pounce(() => {}))
+  step(210)
+  assert.ok(r.lit && practice.gap <= POUNCE)
+  assert.ok(!practice.busy && !practice.pounce(() => {}))
+  practice.holding = true
+  practice.cat.a = Math.PI
+  step(230)
+  assert.ok(!r.lit && !practice.busy)
+  practice.holding = false
+  step(250)
+  assert.ok(practice.cat.caught)
+  step(2850)
+  assert.ok(practice.cat.down)
+  step(5950)
+  assert.ok(!practice.busy && practice.following && practice.gap > POUNCE)
 })
 test('another beam interrupts a grab and a player cannot pounce through a display', () => {
   const r = round(3),

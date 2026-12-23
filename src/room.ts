@@ -236,6 +236,8 @@ export class Room {
       const free = (key: 'id' | 'cat') => slots.find((n) => !this.state.players.some((s) => s[key] === n))!
       p = { id: free('id'), cat: free('cat'), online: true, volunteer: false }
       this.state.players.push(p)
+      // A new seat gets one TV welcome. Reconnecting reuses an existing seat.
+      if (this.state.stage === 'lobby') this.effect({ kind: 'join' })
       if (this.state.round && ['hunt', 'paused'].includes(this.state.stage)) joinHunt(this.state.round, p)
     }
     const id = p.id,

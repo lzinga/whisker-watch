@@ -93,6 +93,7 @@ export class Lighting {
   last = -100
   private lensMode = 0
   private localAim = 0
+  private fullSight = false
   plan?: Layout
   lanterns: ReturnType<typeof lampsFor> = []
   models: Map<string, Mesh>
@@ -222,16 +223,28 @@ export class Lighting {
     const self = r.keepers.find((k) => k.id === me)
     const mode = self && lampOn(self) ? (self.focus ? 2 : 1) : 0
     const aim = mode ? self!.a : 0
-    if (now - this.last < 32 && mode === this.lensMode && Math.abs(aim - this.localAim) < 0.12) return
+    const fullSight = me === r.ghostId || !!r.result
+    const elapsed = now - this.last
+    if (
+      elapsed < 32 &&
+      fullSight === this.fullSight &&
+      mode === this.lensMode &&
+      Math.abs(aim - this.localAim) < 0.12
+    )
+      return
     this.lensMode = mode
     this.localAim = aim
-    this.last = now
     const c = this.light.getContext() as unknown as CanvasRenderingContext2D
     c.setTransform(600 / hall.width, 0, 0, 400 / hall.height, 0, 0)
-    c.globalCompositeOperation = 'source-over'
-    const ghost = me === r.ghostId
-    c.fillStyle = ghost ? '#00c600' : 'black'
+    // Only the green channel remembers where the team walked. Erase beam
+    // light and contact shadows every frame, even when changing roles.
+    const remember = !fullSight && !this.fullSight && this.last >= 0 && elapsed < 1500
+    const fade = Math.round(255 * Math.exp(-elapsed / (r.dark ? 150 : 410)))
+    c.globalCompositeOperation = remember ? 'multiply' : 'source-over'
+    c.fillStyle = fullSight ? '#00c600' : remember ? `rgb(0,${fade},0)` : '#000'
     c.fillRect(0, 0, hall.width, hall.height)
+    this.last = now
+    this.fullSight = fullSight
     c.globalCompositeOperation = 'lighter'
     const board = terrain(r)
     for (const k of r.keepers) {
@@ -241,10 +254,20 @@ export class Lighting {
       c.save()
       // Cone, spill and personal light share the keeper's visible floor.
       // The hand can reach into scenery, but never shine through a gate.
-      clip(c, k, on ? range : 1.08, Math.PI, board)
-      // Dim navigation stays neutral. Only a burning lantern adds the
-      // short, warm pool at the keeper's feet, behind the directional beam.
-      glow(c, k.x, k.y, 1.08, '#00df00')
+      const radius = r.dark ? 1.65 : on ? 3.15 : 2.12
+      clip(c, k, on ? Math.max(radius, range) : radius, Math.PI, board)
+      if (!fullSight) {
+        // Take the union of sightlines without accumulating extra brightness
+        // when two keepers pass or one stands still.
+        const sight = c.createRadialGradient(k.x, k.y, 0, k.x, k.y, radius)
+        sight.addColorStop(0, '#00e000')
+        sight.addColorStop(0.32, '#00c000')
+        sight.addColorStop(1, '#000')
+        c.globalCompositeOperation = 'lighten'
+        c.fillStyle = sight
+        c.fillRect(k.x - radius, k.y - radius, 2 * radius, 2 * radius)
+        c.globalCompositeOperation = 'lighter'
+      }
       if (on) {
         const source = this.emitters[k.cat]
         const end = beamEnd(k)
@@ -253,9 +276,9 @@ export class Lighting {
         // The map uses additive compositing. Fade RGB to black without
         // simultaneously fading alpha and squaring the light falloff.
         const pool = c.createRadialGradient(x, y, 0, x, y, 1.17)
-        pool.addColorStop(0, '#780d00')
-        pool.addColorStop(0.45, '#4b0700')
-        pool.addColorStop(0.8, '#1b0200')
+        pool.addColorStop(0, '#780000')
+        pool.addColorStop(0.45, '#4b0000')
+        pool.addColorStop(0.8, '#1b0000')
         pool.addColorStop(1, '#000000')
         c.fillStyle = pool
         c.fillRect(x - 1.17, y - 1.17, 2.34, 2.34)
@@ -289,11 +312,6 @@ varying vec3 p,n;
 varying vec4 tint;
 void main(){
  vec3 v=position;
- if(kind>1.5 && kind<2.5){
-    float hem=1.-smoothstep(.15,.73,v.y);
-    v.x+=sin(time*4.+v.z*8.)*hem*.063;
-    v.y+=cos(time*4.8+v.x*10.)*hem*.055;
- }
  if(kind>2.5&&color.a<.5){
    float wave=(15.-v.z)*3.5-time*3.8+.33*sin((24.+v.x)*2.+time);
    v.y+=(.074+.128*surge)*sin(wave)+.022*sin(wave*2.14);
@@ -308,7 +326,7 @@ export const fragmentSource = `
 precision highp float;
 varying vec3 p,n;
 varying vec4 tint;
-uniform float kind,flash,time,opacity,power,park,surge;
+uniform float kind,flash,time,opacity,power,park,surge,dawn;
 uniform sampler2D light,surface;
 uniform vec2 dimensions;
 void main(){
@@ -409,15 +427,32 @@ void main(){
    col*=.27+power*.67;
    col+=vec3(.3,.32,.28)*(flash+l.r);
    }
- }else if(kind>1.5){
-   col=mix(col,vec3(.48,1.,.91)+vec3(.35,.04,.07)*key,tint.a);
-   alpha=opacity;
  }else{
    col=mix(col,tint.rgb,tint.a);
    if(kind>-.5) {
      col+=vec3(.104,.057,.006)*l.r+.06*flash;
      col+=vec3(.14,.185,.21)*pow(rim,4.)+vec3(.15,.066,.012)*b.b*key*power;
    }
+ }
+ // The ground, exhibits and water share one moving layer of night mist.
+ // Keep characters, recharge markers and other rescue cues above it.
+ if((kind>.5 && kind<1.5) || kind>2.5){
+   vec2 q=vec2(p.x,-p.z);
+   float drift=sin(q.x*.37-q.y*.58-time*.21)+.6*sin(q.y*.84+q.x*.23+time*.15);
+   float clouds=sin(q.x*.81+q.y*.57+time*.24+1.4*drift)
+               +.65*sin(q.y*1.96-time*.34-.83*drift+.48*sin(q.x*1.39+q.y*.58));
+   float veil=smoothstep(-1.65,1.65,clouds);
+   float seen=max(smoothstep(.026,.65,l.g+.06*clouds*l.g),smoothstep(.006,.135,l.r));
+   float fog=(1.-seen)*(1.-.85*clamp(flash,0.,1.))*(1.-.44*dawn);
+   float height=smoothstep(.08,2.45,p.y);
+   float density=fog*(.86+.14*veil-.24*height);
+   vec3 mist=mix(vec3(.026,.041,.106),vec3(.049,.122,.195),veil*veil);
+   mist*=.43+.57*power;
+   vec3 distant=col*vec3(.31,.41,.55)+mist;
+   col=mix(col,distant,density);
+   // First light reaches the back wall and the far shore before the floor.
+   float sunrise=dawn*power*(1.-smoothstep(-.1,.66,uv.y));
+   col+=sunrise*(vec3(.21,.085,.035)+.28*col)*(.52+.48*veil);
  }
  gl_FragColor=vec4(col,alpha);
 }`

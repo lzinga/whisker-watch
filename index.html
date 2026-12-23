@@ -53,6 +53,17 @@
         <circle cx="16.5" cy="12" r="2.2" />
         <circle cx="8.5" cy="18" r="2.2" />
       </symbol>
+      <symbol id="paw" viewBox="0 0 24 24">
+        <g fill="currentColor" stroke="none">
+          <ellipse cx="3.9" cy="10" rx="2.25" ry="3.05" transform="rotate(-24 4 10)" />
+          <ellipse cx="9" cy="5.7" rx="2.3" ry="3.3" transform="rotate(-9 9 5.7)" />
+          <ellipse cx="15" cy="5.7" rx="2.3" ry="3.3" transform="rotate(9 15 5.7)" />
+          <ellipse cx="20.1" cy="10" rx="2.25" ry="3.05" transform="rotate(24 20 10)" />
+          <path
+            d="M4.6 18c0-2 1.8-3.2 3.3-5.3a4.9 4.9 0 0 1 8.2 0c1.5 2.1 3.3 3.3 3.3 5.3 0 2.5-2.1 3.9-4.2 3.3-2.6-.8-3.8-.8-6.4 0C6.7 22 4.6 20.5 4.6 18Z"
+          />
+        </g>
+      </symbol>
       <symbol id="ghost" viewBox="0 0 24 24">
         <path d="M4 21V11a8 8 0 0 1 16 0v10l-4-2-4 2-4-2Z" />
         <path d="M9.5 10v1m5-1v1" />
@@ -77,7 +88,13 @@
         <path d="M2 12h5m10 0h5M12 2v5m0 10v5" />
       </symbol>
     </svg>
-    <div id="backdrop"><canvas id="menuLight" aria-hidden="true"></canvas></div>
+    <div id="backdrop" aria-hidden="true">
+      <div id="titleArt">
+        <img id="painting" src="./title.png" width="1672" height="941" alt="" />
+        <canvas id="menuMotion" width="1672" height="941"></canvas>
+        <canvas id="menuLight" width="836" height="471"></canvas>
+      </div>
+    </div>
     <canvas id="world" hidden></canvas>
     <canvas id="effects" hidden></canvas>
     <nav id="tools">
@@ -151,25 +168,40 @@
       </div>
     </section>
     <section class="screen center" id="lobby" hidden>
-      <div class="panel tvRoom">
+      <div class="festoon" aria-hidden="true"></div>
+      <div class="tvRoom">
         <div class="invite">
-          <div class="eyebrow">Scan to join</div>
-          <canvas id="qr"></canvas>
+          <div class="eyebrow">✦ Whisker Watch ✦</div>
+          <h2>Scan to join</h2>
+          <canvas id="qr" aria-label="Scan with your phone to join the hunt"></canvas>
+          <div class="perforation"></div>
+          <div class="eyebrow">Room code</div>
           <strong id="roomCode"></strong>
-          <button id="link" class="quiet">Copy invite link</button>
+          <button id="link">Copy invite link</button>
           <small id="localHint" hidden>For phones, open the Network URL on this TV first.</small>
         </div>
         <div class="party">
+          <h2 id="hallName">Lights Out</h2>
           <div class="venues" role="group" aria-label="Choose map">
             <button id="museumMap" aria-pressed="true">Museum</button>
             <button id="wavesMap" aria-pressed="false">Wild Waves</button>
           </div>
-          <h2 id="hallName">Lights Out</h2>
-          <div class="row"><span id="count"></span><span id="pool"></span></div>
+          <div class="row">
+            <span
+              ><svg><use href="#paw" /></svg><span id="count"></span
+            ></span>
+            <span
+              ><svg><use href="#ghost" /></svg><span id="pool"></span
+            ></span>
+          </div>
           <div id="players"></div>
           <small id="hint"></small>
-          <button class="main gold" id="start">Start hunt</button>
-          <button class="quiet" data-back>Close room</button>
+          <div class="huntActions">
+            <button class="quiet" data-back>Close room</button>
+            <button class="main gold" id="start">
+              Start hunt<svg><use href="#next" /></svg>
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -181,6 +213,13 @@
           <div id="cats"></div>
         </div>
         <div class="choice">
+          <div class="chosenCat">
+            <img id="chosenPortrait" alt="" />
+            <div>
+              <div class="eyebrow">Your cat</div>
+              <b id="chosenName"></b>
+            </div>
+          </div>
           <button id="opt" aria-pressed="false">
             <svg><use href="#ghost" /></svg>Volunteer as ghost<span></span>
           </button>
@@ -382,7 +421,13 @@
         <h3>Keepers</h3>
         <p>
           Survive until sunrise or drain all the ghost’s hearts. Each heart takes 1.5 seconds of light. The
-          ghost can escape briefly after losing a heart. Call out nearby pulses and watch for lightning.
+          ghost can escape briefly after losing a heart. Rescuing a friend keeps them in the hunt, but the
+          ghost keeps any bells already stolen.
+        </p>
+        <p>
+          Mist closes in behind you as you walk. Your lantern clears a path ahead and the TV shows what the
+          whole team can see. Call out nearby pulses and watch for lightning. The sky brightens in the last
+          30 seconds before sunrise.
         </p>
         <p>
           Move on the left and aim on the right. Reach the gold ring for a longer, narrower beam. Ease back
