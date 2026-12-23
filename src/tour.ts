@@ -1,4 +1,4 @@
-import { createRound, HEART, REVIVE, type Round } from './game.ts'
+import { createRound, REVIVE, type Round } from './game.ts'
 import { mixes } from './score.ts'
 import type { State } from './room.ts'
 import type { Sound } from './sound.ts'
@@ -37,12 +37,28 @@ const chases = [
     'Plucked strings and tiny bells pick up the chase. Listen for a ghost slipping out of the light.',
     'ghost',
   ],
-  [mixes[1], 'Low drums and swelling chords roll in. Hold the beam until a ghost heart shatters.', 'waves'],
+  [
+    mixes[1],
+    'Low drums and swelling chords roll in. Listen for the glass chime as the ghost loses health.',
+    'waves',
+  ],
   [mixes[2], 'Quick strings race the clock. Two climbing notes lead into a last-second rescue.', 'ears'],
+  ['Velvet Paws', 'Listen for the soft whistle and plucked strings as the cats search the museum.', 'ears'],
+  ['Moonlit Pier', 'A slower, swaying tune for quiet walks through Wild Waves.', 'waves'],
+  [
+    'Tiptoe Hall',
+    'The ghost creeps close, a lantern catches it, then the chase gives way to a quiet reply.',
+    'ghost',
+  ],
 ]
 const get = (id: string) => document.getElementById(id)!
 const seats = [0, 1].map((id) => ({ id, cat: id, online: true, volunteer: id === 0 }))
-const clock = (s: number) => '0:' + Math.floor(s).toString().padStart(2, '0')
+const clock = (s: number) =>
+  Math.floor(s / 60) +
+  ':' +
+  Math.floor(s % 60)
+    .toString()
+    .padStart(2, '0')
 
 // Stage the real TV mixer locally. No PeerJS room, controller messages or
 // special demo soundtrack. The transport follows the suspended audio clock.
@@ -87,7 +103,7 @@ export class Tour {
     if (this.playing) this.stop()
     if (!this.buttons.length || scenes !== this.scenes) this.playlist(scenes)
     const sound = this.sound
-    sound.unlock(true, scenes === chases ? i : i > 0 ? 1 : 0)
+    sound.unlock(true, scenes === chases ? (i < mixes.length ? i : 0) : i > 0 ? 1 : 0)
     const ac = sound.context
     if (!ac || (!sound.settings.music && !sound.settings.effects)) {
       get('tourTitle').textContent = 'Sound is off'
@@ -157,10 +173,10 @@ export class Tour {
       return
     }
     if (i !== this.current) {
-      this.state.venue = i === 0 || (scenes === chases && i === 2) ? 'museum' : 'waves'
+      this.state.venue = i === 0 || (scenes === chases && i !== 1 && i !== 4) ? 'museum' : 'waves'
       if (scenes === chases) {
         sound.venue = this.state.venue
-        if (sound.track !== i) sound.play(i)
+        if (i < mixes.length && sound.track !== i) sound.play(i)
       }
       this.state.round = createRound(seats, () => 0, this.state.venue)
       sound.trainAt = Infinity
@@ -173,7 +189,7 @@ export class Tour {
     const at = (sec: number) => s >= sec && s - dt < sec
     if (scenes === chases) this.chase(r, i, s, at)
     else this.scene(r, i, s, at)
-    sound.mix(this.state, dt, performance.now())
+    sound.mix(this.state, dt, performance.now(), scenes === chases && i >= mixes.length)
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.paintMeter()
   }
   private scene(r: Round, i: number, s: number, at: (sec: number) => boolean) {
@@ -202,6 +218,12 @@ export class Tour {
       k = r.keepers[0]
     k.x = i === 1 ? 36 : 10
     k.y = r.ghost.y = 8
+    if (i >= mixes.length) {
+      r.ghost.x = k.x + (i === 5 && s < 5 ? 3.25 : 10)
+      r.lit = i === 5 && s >= 3.6 && s < 4.5
+      if (i === 5 && at(3.6)) sound.cue({ kind: 'beam' })
+      return
+    }
     r.ghost.x = k.x + Math.max(1.2, 5.6 - s * 1.26, (s - 7) * 1.8)
     if (i === 2) {
       r.time = 17 - s
@@ -212,11 +234,11 @@ export class Tour {
       if (at(7 + REVIVE)) sound.cue({ kind: 'revive' })
       return
     }
-    r.lit = s >= 6 && s < (i === 0 ? 6.8 : 6 + HEART)
+    r.lit = s >= 6 && s < (i === 0 ? 6.8 : 7.5)
     if (at(6)) sound.cue({ kind: 'beam' })
-    if (i === 1 && s >= 6 + HEART) {
-      r.escape = Math.max(0, 6 + HEART + 2.25 - s)
-      if (at(6 + HEART)) sound.cue({ kind: 'heart' })
+    if (i === 1 && s >= 7.5) {
+      r.hp = 75
+      if (at(7.5)) sound.cue({ kind: 'milestone' })
     }
   }
 }

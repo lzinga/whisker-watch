@@ -28,15 +28,22 @@ test('input and lobby messages have bounded, typed fields and no caller-selected
     move,
     { type: 'cat', cat: 0 },
     { type: 'volunteer', yes: false },
+    { type: 'call', voice: 'meow' },
+    { type: 'call', voice: 'boo' },
+    { type: 'call', voice: 'ding' },
     { type: 'leave' },
     { type: 'refresh' },
     { type: 'start' },
     { type: 'skipIntro' },
     { type: 'pong', sent: 12.3 },
+    { type: 'locate', play: 2 },
   ])
     assert.deepEqual(readMessage(JSON.stringify(msg)), msg)
   for (const msg of [
     { ...move, id: 7 },
+    { type: 'locate', play: 2, id: 7 },
+    { type: 'locate', play: -1 },
+    { type: 'locate' },
     { ...move, seq: 0 },
     { ...move, play: 1.5 },
     { ...move, input: {} },
@@ -45,6 +52,8 @@ test('input and lobby messages have bounded, typed fields and no caller-selected
     ),
     { type: 'volunteer', yes: 'false' },
     { type: 'cat', cat: -1 },
+    { type: 'call', voice: 'meow', id: 2 },
+    { type: 'call', voice: 'unknown' },
     { type: 'start', id: 1 },
     { type: 'skipIntro', id: 1 },
     { type: 'invalid' },
@@ -63,6 +72,7 @@ test('only controls belonging to the TV-assigned role reach the game', () => {
     pounce: true,
     dash: true,
     lamp: true,
+    lock: true,
     meow: true,
     blackout: true,
     trick: 0,
@@ -75,7 +85,7 @@ test('only controls belonging to the TV-assigned role reach the game', () => {
     blackout: true,
     trick: 0,
   })
-  assert.deepEqual(roleInput(mixed, false), { ...idle, x: 1, u: 1, focus: true, lamp: true, meow: true })
+  assert.deepEqual(roleInput(mixed, false), { ...idle, x: 1, u: 1, focus: true, lock: true, meow: true })
 })
 
 test('budgets permit sustained controls, tolerate bursts and recover independently', () => {
@@ -100,6 +110,15 @@ test('both phone roles can read full TV updates on every map, including an eight
       const state = { venue, stage: 'hunt', players, serial: 1, delay: 0, reason: '', round: view(r, id) }
       const sync = { type: 'sync', seq: 5, play: 1, id, ack: [1, 16], state }
       assert.ok(readResponse(JSON.stringify(sync)))
+      for (const bad of [
+        { hp: -0.1 },
+        { hp: 101 },
+        { drop: { x: 2, y: 2 } },
+        { goldOffered: true, drop: { x: -1, y: 4 } },
+      ]) {
+        const invalid = { ...state, round: { ...state.round, ...bad } }
+        assert.equal(readResponse(JSON.stringify({ ...sync, state: invalid })), undefined)
+      }
       const invalidDash = { ...state, round: { ...state.round, dashLeft: 3 } }
       assert.equal(readResponse(JSON.stringify({ ...sync, state: invalidDash })), undefined)
       assert.equal(readResponse(JSON.stringify({ ...sync, ack: [] })), undefined)

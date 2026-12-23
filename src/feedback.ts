@@ -11,7 +11,7 @@ export function tension(r: Round) {
   const attack = r.victim >= 0 || r.lit ? 1 : nearest < 5 && (dash || blackout) ? 0.84 : stir
   const stakes = Math.max(
     (0.48 * r.bells) / r.goal,
-    0.48 * (1 - r.hearts / r.maxHearts),
+    0.48 * (1 - r.hp / 100),
     r.lastStand ? 0.82 : 0,
     0.84 * clamp((30 - r.time) / 30),
   )
@@ -38,7 +38,8 @@ export const signals = {
   pounce: [115, 50, 75],
   save: [32, 56, 32],
   revive: [24, 48, 24, 48, 52],
-  heart: [104, 44, 90],
+  milestone: [104, 44, 90],
+  gold: [40, 40, 70, 45, 108],
   bell: [96, 65, 40],
   blackout: [122, 51, 56],
   charge: [30, 30, 30],

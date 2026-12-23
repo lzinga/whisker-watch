@@ -46,7 +46,7 @@ body {
 }
 #titleArt {
   position: absolute;
-  width: min(100vw, 177.68vh);
+  width: min(100vmax, 177.68vmin);
   right: 0;
   top: 50%;
   transform: translateY(-50%);
@@ -61,27 +61,25 @@ body {
 #backdrop:after {
   z-index: 1;
 }
-@media (orientation: landscape) {
-  #backdrop:before {
+#backdrop:before {
     content: '';
     position: absolute;
     inset: 0;
     background:
-      linear-gradient(90deg, #060e26 max(0%, 100% - 177.68vh), transparent max(20%, 100% - 146vh)),
+      linear-gradient(90deg, #060e26 max(0%, 100% - 177.68vmin), transparent max(20%, 100% - 146vmin)),
       linear-gradient(
-        #060e26 max(0%, 50vh - 28.14vw),
-        transparent max(0%, 50vh - 23vw) min(100%, 50vh + 23vw),
-        #060e26 min(100%, 50vh + 28.14vw)
+        #060e26 max(0%, 50vmin - 28.14vmax),
+        transparent max(0%, 50vmin - 23vmax) min(100%, 50vmin + 23vmax),
+        #060e26 min(100%, 50vmin + 28.14vmax)
       );
   }
-}
-@media (min-aspect-ratio: 1.95/1) {
+@media (min-aspect-ratio: 1.95/1), (max-aspect-ratio: 1/1.95) {
   #home .titleMenu {
     width: 39%;
     left: 1%;
   }
 }
-@media (orientation: landscape) and (max-height: 600px) {
+@media (max-height: 600px), (max-width: 600px) {
   #menuMusic {
     padding: 0;
     aspect-ratio: 1;
@@ -92,19 +90,19 @@ body {
   }
   #home .actions {
     width: 89%;
-    font-size: clamp(12px, min(1.9vw, 3.55vh), 18px);
+    font-size: clamp(12px, min(1.9vmax, 3.55vmin), 18px);
   }
   #home .main {
     padding-inline: 0.68em;
   }
 }
-@media (max-aspect-ratio: 1.55/1) and (orientation: landscape) {
+@media (max-aspect-ratio: 1.55/1) and (min-aspect-ratio: 1/1.55) {
   #home .actions {
     width: 86%;
-    font-size: 1.85vw;
+    font-size: 1.85vmax;
   }
   #home .tag {
-    font-size: 1.7vw;
+    font-size: 1.7vmax;
   }
   #home .main {
     padding-inline: 0.55em;
@@ -171,27 +169,27 @@ svg {
 nav {
   position: fixed;
   z-index: 4;
-  right: max(var(--safe), 2.2vw);
-  top: max(2.8vh, env(safe-area-inset-top), 12px);
+  right: max(var(--safe), 2.2vmax);
+  top: max(2.8vmin, env(safe-area-inset-top), 12px);
   display: flex;
   gap: 12px;
 }
 .circle {
-  width: clamp(42px, 5.6vh, 56px);
+  width: clamp(42px, 5.6vmin, 56px);
   aspect-ratio: 1;
   border-radius: 100%;
   background: #0c1532cd;
   border: 1px solid #ffedbe66;
   box-shadow: 0 4px 14px #060b2059;
-  font-size: clamp(16px, 2.3vh, 21px);
+  font-size: clamp(16px, 2.3vmin, 21px);
 }
 #menuMusic {
   width: auto;
   aspect-ratio: auto;
   border-radius: 3em;
   padding: 0 1em;
-  min-height: clamp(42px, 5.6vh, 56px);
-  font-size: clamp(14px, 2vh, 19px);
+  min-height: clamp(42px, 5.6vmin, 56px);
+  font-size: clamp(14px, 2vmin, 19px);
   color: #fff5da;
   font-weight: 800;
 }
@@ -201,22 +199,6 @@ nav {
 #menuMusic[aria-pressed='true'] svg {
   color: var(--mint);
 }
-@media (orientation: portrait) {
-  #menuMusic {
-    padding: 0;
-    aspect-ratio: 1;
-  }
-  #musicAction {
-    display: none;
-  }
-  #home #soundRoom {
-    font-size: clamp(12px, 3.9vw, 18px);
-    padding-inline: 0.8em;
-  }
-  #tools {
-    gap: 6px;
-  }
-}
 .titleMenu {
   position: absolute;
   width: 33%;
@@ -224,7 +206,7 @@ nav {
   top: 49.5%;
   transform: translateY(-50%);
   text-align: center;
-  --unit: min(0.95vw, 1.72vh);
+  --unit: min(0.95vmax, 1.72vmin);
 }
 .crest {
   display: flex;
@@ -371,19 +353,19 @@ dialog {
   background: var(--pane);
   border: 1px solid #c5bcae69;
   border-radius: 24px;
-  padding: clamp(20px, 4.3vh, 50px);
+  padding: clamp(20px, 4.3vmin, 50px);
   box-shadow:
     inset 0 1px #ffffff18,
     0 18px 80px #02041599;
   color: #fff3d8;
-  max-height: 95dvh;
+  max-height: 95dvmin;
   overflow: auto;
   text-align: center;
-  font-size: clamp(16px, 2.15vh, 24px);
+  font-size: clamp(16px, 2.15vmin, 24px);
 }
 .compact,
 dialog {
-  width: min(94vw, 25em);
+  width: min(94vmax, 25em);
 }
 .eyebrow {
   text-transform: uppercase;
@@ -413,6 +395,62 @@ p {
 #hostMap {
   margin-top: 0.8em;
 }
+#waiting.reconnecting .eyebrow {
+  display: none;
+}
+#waiting.reconnecting .panel {
+  width: min(76vmax, 30em);
+  padding: clamp(12px, 4vmin, 26px) 1.25em;
+}
+#reconnectSeat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  font-weight: 900;
+  color: var(--amber);
+}
+#reconnectRoom {
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  font-size: 0.88em;
+}
+#reconnectPortrait {
+  width: 2.45em;
+  height: 2.45em;
+  margin-left: 0.4em;
+}
+#reconnectName {
+  color: #fff4d9;
+}
+#waiting.reconnecting h2 {
+  font-size: 1.65em;
+  margin: 0.3em 0;
+}
+#reconnectStep {
+  color: var(--mint);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+#waiting.reconnecting p {
+  font-size: 0.94em;
+  text-wrap: balance;
+  margin: 0.55em 0 0.85em;
+  color: #d4dcf2;
+}
+.reconnecting .waitActions {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 0.6em;
+}
+.reconnecting .waitActions .quiet {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+#retryTV {
+  grid-area: 1 / 2;
+  min-height: 46px;
+}
 input {
   display: block;
   width: 100%;
@@ -432,10 +470,10 @@ input:focus {
 }
 dialog {
   padding: 2em;
-  width: min(90vw, 33em);
-  max-height: 85dvh;
+  width: min(90vmax, 33em);
+  max-height: 85dvmin;
   text-align: left;
-  font-size: clamp(16px, 2vh, 22px);
+  font-size: clamp(16px, 2vmin, 22px);
 }
 dialog::backdrop {
   position: fixed;
@@ -456,7 +494,7 @@ dialog::backdrop {
   color: var(--mint);
   gap: 0.5em;
 }
-:is([data-setting], #mirror, #economy),
+:is([data-setting], #mirror, #economy, #catSymbols),
 :is(#opt, #endOpt) {
   padding: 0.82em 1em;
   width: 100%;
@@ -465,7 +503,7 @@ dialog::backdrop {
   background: #33426b70;
   margin: 0.3em 0;
 }
-:is([data-setting], #mirror, #economy) span,
+:is([data-setting], #mirror, #economy, #catSymbols) span,
 :is(#opt, #endOpt) span {
   position: relative;
   display: inline-block;
@@ -476,7 +514,7 @@ dialog::backdrop {
   margin-left: auto;
   transition: background 0.22s;
 }
-:is([data-setting], #mirror, #economy) span:after,
+:is([data-setting], #mirror, #economy, #catSymbols) span:after,
 :is(#opt, #endOpt) span:after {
   content: '';
   position: absolute;
@@ -506,7 +544,7 @@ small {
   padding: 0.8em 0.7em;
 }
 #drawFace {
-  height: min(30vh, 260px);
+  height: min(30vmin, 260px);
   display: block;
   margin: 1em auto;
   filter: drop-shadow(0 0 2em #7996ef44);
@@ -516,16 +554,16 @@ small {
   color: #fff6dc;
   font-weight: 900;
   text-shadow: 0 2px 6px #05091b;
-  font-size: clamp(14px, 2.5vh, 32px);
+  font-size: clamp(14px, 2.5vmin, 32px);
 }
 #replay header {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  padding: 2.3vh 3vw 0;
+  padding: 2.3vmin 3vmax 0;
 }
 #replayWinner {
-  font: 900 clamp(21px, 4.8vh, 68px) / 1.1 Fraunces, serif;
+  font: 900 clamp(21px, 4.8vmin, 68px) / 1.1 Fraunces, serif;
   margin: 0;
   color: var(--amber);
   text-shadow: 0 2px 6px #05091b, 0 0 1em #ffbd5638;
@@ -551,14 +589,14 @@ small {
 }
 #replay footer {
   position: absolute;
-  bottom: 2.35vh;
-  width: min(78vw, 34em);
+  bottom: 2.35vmin;
+  width: min(78vmax, 34em);
   left: 50%;
   transform: translateX(-50%);
 }
 .replayStory {
   justify-content: center;
-  margin-bottom: 1.3vh;
+  margin-bottom: 1.3vmin;
 }
 #replayFace {
   width: 2em;
@@ -574,7 +612,7 @@ small {
   fill: #0b1532;
 }
 .replayTrack {
-  height: clamp(3px,0.52vh,8px);
+  height: clamp(3px,0.52vmin,8px);
   border-radius: 5em;
   background: #a2b8ff45;
   overflow: hidden;
@@ -998,6 +1036,8 @@ body.play #tools button {
 #bar {
   background: linear-gradient(90deg, #25635c, #368878);
 }
+#bar.golden {background:linear-gradient(90deg,#955923,#c98822)}
+#aim.fixedAim span {box-shadow:0 0 0 4px #0c1f35,0 0 0 7px #fff1ae,0 0 28px 6px #ffbc51ab}
 #bar.alert {
   background: #a53e54;
 }
@@ -1005,7 +1045,7 @@ body.play #tools button {
   text-shadow: 0 2px 2px #060d20;
 }
 #haunted {
-  letter-spacing: 0.11em;
+  font-variant-numeric: tabular-nums;
 }
 #identity {
   color: var(--mint);
@@ -1081,6 +1121,14 @@ body.sideways {
   transform: translateX(100dvw) rotate(90deg);
   --safe: max(16px, env(safe-area-inset-top), env(safe-area-inset-bottom));
 }
+/* Modal dialogs live in the browser's top layer outside the rotated body. */
+body.sideways dialog:modal {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  margin: 0;
+  max-width: 96dvmax;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
 body.sideways #tools {
   top: 10px;
   gap: 6px;
@@ -1103,12 +1151,12 @@ body.sideways #hud #mission {
 body.sideways #hud :is(#practiceProgress, #practicePower) {
   top: 57px;
 }
-@media (max-aspect-ratio: 1.35/1) {
+@media (max-aspect-ratio: 1.35/1) and (min-aspect-ratio: 1/1.35) {
   .titleMenu {
-    --unit: min(0.98vw, 1.7vh);
+    --unit: min(0.98vmax, 1.7vmin);
   }
 }
-@media (max-height: 600px) and (orientation: landscape) {
+@media (max-height: 600px), (max-width: 600px) {
   .panel,
   dialog {
     font-size: 15px;
@@ -1131,8 +1179,8 @@ body.sideways #hud :is(#practiceProgress, #practicePower) {
   }
   .actions {
     width: 84%;
-    gap: 2.5vh;
-    font-size: clamp(14px, 3.5vh, 18px);
+    gap: 2.5vmin;
+    font-size: clamp(14px, 3.5vmin, 18px);
   }
   .actions .main {
     min-height: 2.7em;
@@ -1142,53 +1190,10 @@ body.sideways #hud :is(#practiceProgress, #practicePower) {
     left: 0.35%;
   }
   .tag {
-    font-size: clamp(12px, 3.5vh, 16px);
+    font-size: clamp(12px, 3.5vmin, 16px);
   }
   #drawFace {
-    height: 24vh;
-  }
-}
-@media (orientation: portrait) {
-  #backdrop {
-    background-color: #070e25;
-  }
-  #titleArt {
-    width: min(141vw, 82vh);
-    top: 8.5vh;
-    transform: none;
-  }
-  #backdrop:before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      #070e25 8.5vh,
-      transparent 13vh calc(8.5vh + min(64vw, 36vh)),
-      #070e25 calc(8.5vh + min(79vw, 46vh))
-    );
-  }
-  .titleMenu {
-    top: auto;
-    transform: none;
-    left: 0;
-    width: 100%;
-    bottom: max(3%, env(safe-area-inset-bottom));
-    --unit: min(2.3vw, 1.22vh);
-  }
-  .actions {
-    width: min(80%, 370px);
-    gap: 1.6vh;
-    font-size: clamp(16px, 2.15vh, 22px);
-  }
-  h1 {
-    font-size: calc(var(--unit) * 7.8);
-  }
-  .tag {
-    font-size: 1em;
-    margin: 2.4vh 0;
-  }
-  .crest {
-    display: none;
+    height: 24vmin;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1213,9 +1218,9 @@ body.sideways #hud :is(#practiceProgress, #practicePower) {
   white-space: nowrap;
 }
 dialog:has(#studio:not([hidden])) {
-  width: min(94vw, 45em);
+  width: min(94vmax, 45em);
   padding: 1.6em;
-  max-height: 94dvh;
+  max-height: 94dvmin;
 }
 #catTools {
   display: grid;
@@ -1294,7 +1299,7 @@ dialog:has(#studio:not([hidden])) {
   cursor: pointer;
 }
 #swatches input {
-  width: clamp(33px, 6vw, 47px);
+  width: clamp(33px, 6vmax, 47px);
   height: 40px;
   padding: 2px;
   border-radius: 10px;
@@ -1306,7 +1311,7 @@ dialog:has(#studio:not([hidden])) {
 #catTools .pair button {
   font-size: 0.85em;
 }
-@media (max-width: 560px) {
+@media (max-width: 560px) and (max-height: 560px) {
   #catTools {
     grid-template-columns: 1fr;
     gap: 0.3em;
@@ -1319,7 +1324,7 @@ dialog:has(#studio:not([hidden])) {
     font-size: 0.94em;
   }
 }
-@media (max-height: 460px) {
+@media (max-height: 460px), (max-width: 460px) {
   dialog:has(#studio:not([hidden])) {
     padding: 1em 1.7em;
   }
@@ -1327,7 +1332,7 @@ dialog:has(#studio:not([hidden])) {
     font-size: 14px;
   }
   #portrait {
-    max-width: 52vh;
+    max-width: 52vmin;
     margin: auto;
   }
   #studio h2 {
@@ -1335,17 +1340,17 @@ dialog:has(#studio:not([hidden])) {
     margin: 0.15em 0;
   }
   .more {
-    font-size: clamp(11px, 3.6vh, 14px);
+    font-size: clamp(11px, 3.6vmin, 14px);
   }
 }
 
 /* Make every in-hunt setting reachable without scrolling on short phones. */
-@media (orientation: landscape) and (max-height: 520px) {
+@media (max-height: 520px), (max-width: 520px) {
   dialog:has(#preferences:not([hidden])) {
-    width: min(95vw, 630px);
-    max-height: 97dvh;
+    width: min(95vmax, 630px);
+    max-height: 97dvmin;
     padding: 0.86em 1.24em;
-    font-size: clamp(13px, 3.85vh, 16px);
+    font-size: clamp(13px, 3.85vmin, 16px);
   }
   #preferences {
     display: grid;
@@ -1415,9 +1420,9 @@ body.play dialog::backdrop {
 }
 #soundRoom {
   position: absolute;
-  right: max(var(--safe), 2.2vw);
-  bottom: max(3.7vh, env(safe-area-inset-bottom), 15px);
-  font-size: clamp(15px, 2.24vh, 23px);
+  right: max(var(--safe), 2.2vmax);
+  bottom: max(3.7vmin, env(safe-area-inset-bottom), 15px);
+  font-size: clamp(15px, 2.24vmin, 23px);
   padding: 0.6em 1.08em;
   min-height: 42px;
   color: #fff5da;
@@ -1480,21 +1485,10 @@ body.play dialog::backdrop {
     }
   }
 }
-@media (orientation: portrait) {
-  #soundRoom {
-    left: var(--safe);
-    right: auto;
-    bottom: auto;
-    top: max(2.8vh, env(safe-area-inset-top), 12px);
-  }
-  #menuLight {
-    mask-image: linear-gradient(black 30%, transparent 58%);
-  }
-}
 dialog:has(#listening:not([hidden])) {
-  width: min(94vw, 44em);
+  width: min(94vmax, 44em);
   padding: 1.6em;
-  max-height: 96dvh;
+  max-height: 96dvmin;
   background: radial-gradient(ellipse at 0 0, #253b59, transparent 68%), #101932;
   border-color: #ffd48169;
 }
@@ -1630,45 +1624,11 @@ dialog:has(#listening:not([hidden])) {
   font-weight: 700;
   opacity: 0.78;
 }
-@media (max-width: 640px) and (orientation: portrait) {
-  dialog:has(#listening:not([hidden])) {
-    padding: 1em;
-  }
-  .listenGrid {
-    grid-template-columns: 1fr;
-    gap: 0.9em;
-  }
-  .soundHeader {
-    flex-wrap: wrap;
-    gap: 0.42em;
-    margin: 0 2em 0.7em 0;
-  }
-  #listening h2 {
-    font-size: min(5.7vw, 1.8em);
-  }
-  .soundHeader button {
-    font-size: 0.82em;
-    padding-inline: 0.63em;
-  }
-  #tourLine {
-    min-height: 4.3em;
-  }
-  #tourMeter {
-    height: 2em;
-  }
-  #chapters button {
-    padding: 0.46em 0.75em;
-    min-height: 42px;
-  }
-  .nowPlaying {
-    padding: 1em;
-  }
-}
-@media (max-height: 550px) and (orientation: landscape) {
+@media (max-height: 550px), (max-width: 550px) {
   dialog:has(#listening:not([hidden])) {
     padding: 0.86em 1.12em;
-    font-size: clamp(12px, 3.7dvh, 16px);
-    width: min(95vw, 45em);
+    font-size: clamp(12px, 3.7dvmin, 16px);
+    width: min(95vmax, 45em);
   }
   #listening h2 {
     font-size: 1.63em;
@@ -1702,7 +1662,7 @@ dialog:has(#listening:not([hidden])) {
     margin: 0.24em 0 0.62em;
   }
 }
-@media (max-height: 550px) and (orientation: landscape) {
+@media (max-height: 550px), (max-width: 550px) {
   #tourLine {
     line-height: 1.34;
     min-height: 4.02em;
@@ -1736,14 +1696,14 @@ body.practicing :is(.scores, #meter, #connection) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(3px, 0.55vw, 10px);
+  gap: clamp(3px, 0.55vmax, 10px);
   background: #071128e8;
   border: 1px solid var(--edge);
   box-shadow: 0 5px 16px #04071566;
   padding: 5px;
   border-radius: 19px;
   pointer-events: auto;
-  font-size: clamp(12px, 1.4vw, 18px);
+  font-size: clamp(12px, 1.4vmax, 18px);
 }
 #practiceBar :is(button, select) {
   min-height: 42px;
@@ -1771,7 +1731,7 @@ body.practicing :is(.scores, #meter, #connection) {
 #practiceBar #practiceMeow {
   color: var(--mint);
 }
-@media (max-width: 900px) {
+@media (max-width: 900px) and (max-height: 900px) {
   #practiceBar {
     gap: 3px;
     padding: 3px;
@@ -1790,7 +1750,7 @@ body.practicing :is(.scores, #meter, #connection) {
     display: none;
   }
 }
-@media (max-width: 720px) {
+@media (max-width: 720px) and (max-height: 720px) {
   body.practicing #fullscreen {
     display: none;
   }
@@ -1804,16 +1764,16 @@ body.practicing :is(.scores, #meter, #connection) {
     max-width: 8em;
   }
 }
-@media (orientation: landscape) and (max-height: 490px) {
+@media (max-height: 490px), (max-width: 490px) {
   .titleMenu .actions {
-    gap: 1.3vh;
+    gap: 1.3vmin;
   }
   .titleMenu .actions .main {
     min-height: 2.55em;
     padding-block: 0.34em;
   }
   .titleMenu .tag {
-    margin-block: 1.2vh;
+    margin-block: 1.2vmin;
   }
   .titleMenu .crest {
     display: none;
@@ -1842,7 +1802,7 @@ body.practicing :is(.scores, #meter, #connection) {
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  font-size: clamp(12px, 1.1vw, 16px);
+  font-size: clamp(12px, 1.1vmax, 16px);
   gap: 5px;
   white-space: nowrap;
 }
@@ -1878,7 +1838,7 @@ body.practicing :is(.scores, #meter, #connection) {
 #practiceLevel {
   position: relative;
 }
-@media (max-width: 900px) {
+@media (max-width: 900px) and (max-height: 900px) {
   #practicePower,
   #practiceProgress {
     top: calc(max(10px, env(safe-area-inset-top)) + 47px);
@@ -1889,7 +1849,7 @@ body.practicing :is(.scores, #meter, #connection) {
   }
 }
 
-@media (max-width: 780px) {
+@media (max-width: 780px) and (max-height: 780px) {
   body.practicing #map canvas {
     display: none;
   }
@@ -1900,7 +1860,7 @@ body.practicing :is(.scores, #meter, #connection) {
     display: none;
   }
 }
-@media (max-width: 610px) {
+@media (max-width: 610px) and (max-height: 610px) {
   #practiceBar select {
     max-width: 6.1em;
   }
@@ -1940,7 +1900,7 @@ body.practicing :is(.scores, #meter, #connection) {
   border-color: #ffe6bd;
   box-shadow: 0 0 12px #ff8161a6;
 }
-@media (max-width: 620px) {
+@media (max-width: 620px) and (max-height: 620px) {
   #practicePower,
   #practiceTrail {
     gap: 3px;
@@ -1948,18 +1908,5 @@ body.practicing :is(.scores, #meter, #connection) {
   #practicePower button,
   #practiceRange {
     padding-inline: 0.45em;
-  }
-}
-@media (orientation: portrait) and (max-height: 740px) {
-  .titleMenu .actions {
-    font-size: 14px;
-    gap: 1.1vh;
-  }
-  .titleMenu .tag {
-    font-size: 14px;
-    margin: 1.1vh 0;
-  }
-  .titleMenu .main {
-    min-height: 2.6em;
   }
 }

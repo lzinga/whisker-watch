@@ -6,14 +6,22 @@ import cats from './cats.json'
 // once, before uploading, so changing a swatch preserves the painted edges.
 // Tag 225 stores layered marking, peach and cream weights in the RGB bytes.
 // The studio supplies the untouched weights when repainting a portrait.
-type Coat = { fur: string; point: string; peach?: string; cream?: string }
+type Coat = { fur: string; point: string; sweater: string; peach?: string; cream?: string }
 export function paintCoat(colors: Float32Array, cat: Coat, source = colors) {
   const fur = parseInt(cat.fur, 16),
     mark = parseInt(cat.point, 16),
     peach = parseInt(cat.peach ?? '0', 16),
-    cream = parseInt(cat.cream ?? '0', 16)
+    cream = parseInt(cat.cream ?? '0', 16),
+    yarn = parseInt(cat.sweater, 16)
   for (let i = 0; i < colors.length; i += 4) {
     const tag = Math.round(colors[i + 3] * 255)
+    // Re-dye the Blender knit without changing fur, eyes or the stitched patches.
+    if (tag === 1 || tag === 2 || tag === 226) {
+      colors[i] = (yarn >> 16) / 255
+      colors[i + 1] = ((yarn >> 8) & 255) / 255
+      colors[i + 2] = (yarn & 255) / 255
+      continue
+    }
     if (tag < 32 || tag > 225) continue
     const layered = tag === 225
     const f = layered ? source[i] : (tag - 32) / 192,
@@ -97,6 +105,12 @@ void main(){
         v.z-=fear*.007;
       }else if(tag==13. && v.y<1.) v.y-=fear*.022;
     }
+  }
+  if(tag==226. && animated && time>0.){
+    float loose=smoothstep(.42,1.12,length(v.xz));
+    float wave=4.4*time+phase-6.*length(v.xz);
+    v.y+=loose*.085*sin(wave);
+    v.x+=loose*.066*cos(wave);
   }
   if(animated && tail){
     float puff=max(0.,expression.x);
@@ -187,7 +201,7 @@ void main(){
     float gleam=pow(max(0.,dot(N,normalize(L+V))),33.);
     col=base*(vec3(.33,.21,.12)+vec3(.53,.56,.36)*band+.32*lower)
            +vec3(1.,.95,.72)*gleam+glow*.43+vec3(.23,.103,.025)*rim;
-  }else if(role==1. || role==2.){
+  }else if(role==1. || role==2. || role==226.){
     // Rolled ribbing and staggered chevron stitches. Fade the tiny stitches
     // on the map so they don't shimmer as the camera follows the player.
     float u=atan(local.x,local.y);
@@ -198,6 +212,11 @@ void main(){
     float collar=1.-.35*exp(-225.*(z-.603)*(z-.603));
     col=base*(wash+vec3(.016,.005,.024))*(1.+weave*(studio?1.:.19))*collar;
     col+=rim*(.12+glow*.86)+.06*moon*edge;
+    if(role==226.){
+      float hem=length(local.xy);
+      float stripe=1.-smoothstep(.018,.044,abs(hem-(hem>1.04?1.105:.936)));
+      col=mix(base,vec3(1.,.97,.85),stripe*.55)*(.79+.16*key+.09*abs(N.y));
+    }
   }else if(role==9. || role==11.){
     col=base*(.68+.26*key+.12*warm);
   }else{
@@ -227,8 +246,12 @@ void main(){
   if(!studio){
     col*=.74+.16*night+.10*field.g;
     col+=vec3(.059,.038,.015)*field.r+.09*flash;
+    // Reflective yarn holds its color during a blackout without lighting the floor.
+    if(role==1. || role==2. || role==226.){
+      col=mix(col,base*(.84+.17*key),role==226.?.56:.68)+.06*rim;
+    }
   }
-  // Compress the brightest fur softly so Snow's ears keep their blue edges.
-  if(role>=32. || role==0. || role==10.) col=min(col,vec3(.76))+.24*(1.-exp(-4.17*max(vec3(0.),col-.76)));
+  // Compress the brightest fur softly so pale ears keep their blue edges.
+  if((role>=32. && role<=225.) || role==0. || role==10.) col=min(col,vec3(.76))+.24*(1.-exp(-4.17*max(vec3(0.),col-.76)));
   gl_FragColor=vec4(col,1.);
 }`

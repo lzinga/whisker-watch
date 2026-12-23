@@ -32,7 +32,7 @@ test('the ghost fades near the edge without changing capture distance or crossin
   const edge = reveal(r, 1)
   assert.ok(edge > 0 && edge < 1)
   tick(r, new Map(), 0.016, () => {})
-  assert.ok(r.exposure > 0)
+  assert.ok(r.hp < 100)
   r.ghost.x += 0.08
   assert.ok(reveal(r, 1) < edge)
   tick(r, new Map(), 0.016, () => {})
@@ -41,7 +41,7 @@ test('the ghost fades near the edge without changing capture distance or crossin
   Object.assign(r.ghost, { x: 16, y: 4 })
   assert.equal(reveal(r, 1), 0)
 })
-test('only awake online keepers trigger chase music. Attacks, hearts, bells and dawn raise intensity', () => {
+test('only awake online keepers trigger chase music. Attacks, low HP, bells and dawn raise intensity', () => {
   const r = hunt(),
     [one, two] = r.keepers
   Object.assign(one, { x: r.ghost.x, y: r.ghost.y, online: false })
@@ -59,7 +59,7 @@ test('only awake online keepers trigger chase music. Attacks, hearts, bells and 
   two.x = 1
   r.bells = 1
   assert.ok(tension(r).target > 0)
-  r.hearts = 1
+  r.hp = 25
   assert.ok(tension(r).target > 0.28)
   r.time = 4
   assert.ok(tension(r).target > 0.6)
@@ -223,13 +223,13 @@ test('hidden ghosts vanish from compact updates and predicted positions immediat
 test('a late join fills a free keeper slot without rerolling the ghost or resetting progress', () => {
   const r = hunt()
   r.time = 141
-  r.exposure = 1.42
+  r.hp = 1.42
   assert.equal(joinHunt(r, seat(4)), true)
   assert.equal(joinHunt(r, seat(4)), false)
   assert.equal(joinHunt(r, seat(0)), false)
   const k = r.keepers.at(-1)
   assert.ok(clear(k.x, k.y))
-  assert.deepEqual([k.id, r.ghostId, r.time, r.exposure], [4, 0, 141, 1.42])
+  assert.deepEqual([k.id, r.ghostId, r.time, r.hp], [4, 0, 141, 1.42])
 })
 test('thumb drift is ignored and diagonal speed is capped', () => {
   assert.equal(deflection(2, 1, 32).x, 0)

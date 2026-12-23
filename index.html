@@ -168,11 +168,24 @@
     <section class="screen center" id="waiting" hidden>
       <div class="panel compact">
         <div class="eyebrow">Whisker Watch</div>
+        <div id="reconnectSeat" hidden>
+          <svg aria-hidden="true"><use href="#tv" /></svg>
+          <span id="reconnectRoom"></span>
+          <img id="reconnectPortrait" alt="" hidden />
+          <span id="reconnectName"></span>
+        </div>
         <h2 id="status" role="status"></h2>
+        <div id="reconnectStep" hidden></div>
         <p id="loadHint" hidden></p>
         <button id="retryLoad" class="main gold" hidden>Try again</button>
         <button id="hostMap" class="main" hidden>Host with 2D map</button>
-        <button class="quiet" data-back>Back to menu</button>
+        <div class="waitActions">
+          <button id="retryTV" class="main gold" aria-describedby="reconnectStep" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6" /></svg>
+            <span>Try now</span>
+          </button>
+          <button class="quiet" data-back>Back to menu</button>
+        </div>
       </div>
     </section>
     <section class="screen center" id="lobby" hidden>
@@ -224,6 +237,10 @@
             <svg aria-hidden="true"><use href="#exit" /></svg>Leave room
           </button>
         </header>
+        <div class="company">
+          <div id="party" aria-label="Players in this room" aria-live="polite"></div>
+          <small id="odds"></small>
+        </div>
         <div class="selection">
           <div id="cats"></div>
           <div class="chosenCat" aria-live="polite">
@@ -238,7 +255,12 @@
           <button id="opt" aria-pressed="false">
             <svg><use href="#ghost" /></svg>Volunteer as ghost<span></span>
           </button>
-          <small id="odds"></small>
+          <div id="calls" role="group" aria-label="Play a sound on the TV">
+            <b><svg aria-hidden="true"><use href="#tv" /></svg> TV</b>
+            <button data-call="meow" aria-label="Meow on TV">Meow</button>
+            <button data-call="boo" aria-label="Boo on TV">Boo</button>
+            <button data-call="ding" aria-label="Ding on TV">Ding</button>
+          </div>
           <button class="main gold" id="phoneStart">Start hunt</button>
         </div>
       </div>
@@ -249,7 +271,9 @@
         <img id="drawFace" alt="" />
         <h2 id="role"></h2>
         <p id="advice"></p>
-        <button id="skipIntro" hidden>Skip introduction <svg><use href="#next" /></svg></button>
+        <button id="skipIntro" hidden>
+          Skip introduction <svg><use href="#next" /></svg>
+        </button>
       </div>
     </section>
     <section id="hud" hidden>
@@ -299,6 +323,16 @@
         <canvas id="radar" width="240" height="160"></canvas><b id="mapText">Map</b>
       </button>
       <div id="connection"></div>
+      <div id="padCard" hidden>
+        <button id="findMe" aria-label="Find me on the TV">
+          <svg><use href="#tv" /></svg><span id="locateText">Find me</span>
+        </button>
+        <img id="padCat" alt="" />
+        <div class="padIdentity">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path id="padSymbol" fill-rule="evenodd" /></svg>
+          <strong id="padName"></strong>
+        </div>
+      </div>
       <div id="controls">
         <div class="side" id="motion" data-stick="move">
           <div class="stick" id="move">
@@ -337,12 +371,19 @@
     </section>
     <section id="replay" class="screen" hidden aria-label="End of round replay">
       <header>
-        <span class="replayBadge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6 3 12l9 6zM21 6l-9 6 9 6z"/></svg> Replay</span>
+        <span class="replayBadge"
+          ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6 3 12l9 6zM21 6l-9 6 9 6z" /></svg>
+          Replay</span
+        >
         <h2 id="replayWinner"></h2>
-        <button id="skipReplay" title="Skip replay (Esc)">Skip <svg><use href="#next" /></svg></button>
+        <button id="skipReplay" title="Skip replay (Esc)">
+          Skip <svg><use href="#next" /></svg>
+        </button>
       </header>
       <footer>
-        <div class="replayStory"><img id="replayFace" alt="" /><svg><use href="#ghost" /></svg><b id="replayCaption"></b></div>
+        <div class="replayStory">
+          <img id="replayFace" alt="" /><svg><use href="#ghost" /></svg><b id="replayCaption"></b>
+        </div>
         <div class="replayTrack"><div id="replayFill"></div></div>
       </footer>
     </section>
@@ -439,8 +480,8 @@
         <h3>Ghost</h3>
         <p>
           Your private map shows every cat, light beam and oil level. Get close and tap Pounce when it
-          glows. Hold on automatically to steal a collar bell. Another keeper’s beam can break the grab.
-          A beam on you blocks Pounce. Use Blackout or Dash to get away.
+          glows. Hold on automatically to steal a collar bell. Another keeper’s beam can break the grab. In
+          the light, you move faster but lose health and can’t pounce. Steer behind cover or use Dash.
         </p>
         <p>
           Blackout cuts nearby beams for three seconds. Tap the purple markers on rides or exhibits to send
@@ -452,31 +493,37 @@
         </p>
         <h3>Keepers</h3>
         <p>
-          Keep your beam on the ghost to drain its hearts, or survive until sunrise. In groups of six
-          or more, aim for the bright center of your beam to do more damage. Even a glancing hit stops
-          a pounce. The ghost can escape briefly after losing a heart and keeps any bells already stolen.
+          Bring the ghost from 100 HP to zero with your light, or survive until sunrise. In groups of six or
+          more, aim for the bright center of your beam to do more damage. Even a glancing hit stops a
+          pounce. The ghost speeds up in the light and keeps any bells already stolen.
         </p>
         <p>
-          Mist closes in behind you as you walk. Your lantern clears a path ahead and the TV shows what the
-          whole team can see. A double warning tone and faster pulses mean danger is close. Call it out
-          and watch for lightning. The sky brightens in the last 30 seconds before sunrise.
+          Watch your cat on the TV. A yellow ? means something is nearby. Orange ! means close. Red !! means
+          the ghost is within pounce range. Call it out! Move away from a nearby ghost with a wide beam for
+          a short sprint. Watch for lightning to catch a glimpse of the ghost.
         </p>
         <p>
-          Drag Move to walk and Aim to point your lantern. Slide Aim to the gold ring for a longer,
-          narrower beam. Let go to go wide. Tap Focus to lock the narrow beam and Wide to unlock.
-          Focus uses oil twice as fast. Tap Light off to save oil. When the oil runs out, you still
-          have a dim beam for close encounters. Refill to use Focus again.
+          Drag Move to walk. Your light follows your steps. Drag Aim to point it separately. Tap the middle
+          of Aim to keep your light pointing the same way while you back up or sidestep. Drag to change
+          direction. Tap again to release. Slide Aim to the gold ring for a longer, narrower beam. Let go to
+          go wide. Tap Focus to lock the narrow beam and Wide to unlock. Your lantern stays on. Focus uses
+          oil twice as fast. When the oil runs out, you still have a dim beam for close encounters. Refill
+          to use Focus again.
         </p>
         <p>
           Hunt anywhere. Gold arrows are optional rides. Step onto the middle to ride, then walk off
-          whenever you like. When oil runs low, follow the green arrow to an oil pump. Stand in the
+          whenever you like. When Oil! appears by your name on TV, find an oil pump. Stand in the green
           glowing ring for a moment. Friends can refill together before the pump moves.
         </p>
         <p>
-          Follow the pink arrow. Sweep your light around a grabbed friend to break the ghost’s grip.
-          Shine on a sleeping cat for three seconds to wake them. If you fall asleep, move your spirit
-          and tap Meow for help. You’ll wake up within 18 seconds if the hunt is still going.
-          Revived cats are protected for five seconds.
+          Sweep your light around a grabbed friend to break the ghost’s grip. Shine on a sleeping cat for
+          three seconds to wake them. If you fall asleep, move your spirit and tap Meow for help. You’ll
+          wake up within 18 seconds if the hunt is still going. Revived cats are protected for five seconds.
+        </p>
+        <p>
+          Last cat awake? Run over the Golden Lantern before a friend wakes up. For eight seconds your light
+          uses no oil, shines wider, deals 50% more damage and wakes friends twice as fast. It appears once
+          per hunt with at least two cats.
         </p>
         <p>Settings let you swap sides, change warnings and lower graphics load.</p>
       </div>
@@ -487,8 +534,11 @@
         <button data-setting="effects">Sound effects<span></span></button>
         <button data-setting="buzz">Vibration &amp; pulses<span></span></button>
         <button id="mirror" aria-pressed="false">Swap thumb controls<span></span></button>
+        <button id="catSymbols" aria-pressed="false">Cat symbols on TV<span></span></button>
         <button id="economy" aria-pressed="false">Reduce graphics load<span></span></button>
-        <button id="tryWarning" class="quiet" hidden><svg><use href="#mobile" /></svg>Try warning</button>
+        <button id="tryWarning" class="quiet" hidden>
+          <svg><use href="#mobile" /></svg>Try warning
+        </button>
         <small id="vibrationNote"></small>
       </div>
       <div id="phoneMenu" hidden>

@@ -1,7 +1,7 @@
 import { idle, type Input } from './game.ts'
 import { floorTilt } from './layout.ts'
 type Stick = 'move' | 'aim'
-type Thumb = { name: Stick; x: number; y: number; radius: number; stick: HTMLElement }
+type Thumb = { name: Stick; x: number; y: number; radius: number; stick: HTMLElement; tapUntil: number }
 // Touch coordinates stay in browser axes even when the game is rotated.
 export function playDelta(x: number, y: number) {
   return document.body.classList.contains('sideways') ? { x: y, y: -x } : { x, y }
@@ -36,8 +36,9 @@ export function controls(input: Input) {
     input.focus = !focus.disabled && !dim && (locked || held || (extended && !suppress))
     focus.setAttribute('aria-pressed', String(input.focus))
     aim.classList.toggle('focused', input.focus)
+    aim.classList.toggle('fixedAim', input.lock)
     aim.classList.toggle('unlit', dim || focus.disabled)
-    aim.querySelector('b')!.textContent = locked ? 'Locked' : input.focus ? 'Focused' : 'Aim'
+    aim.querySelector('b')!.textContent = input.lock ? 'Aim fixed' : input.focus ? 'Focused' : 'Aim'
     focus.querySelector('b')!.textContent = locked ? 'Wide' : extended && input.focus ? 'Lock' : 'Focus'
   }
   function light(off: boolean, blocked: boolean) {
@@ -62,9 +63,12 @@ export function controls(input: Input) {
     } else {
       // The camera foreshortens the floor vertically. Scale the other
       // axis before atan2 so the beam points along the on-screen gesture.
-      input.u = x * floorTilt(panel.classList.contains('overview'))
+      input.u =
+        x *
+        floorTilt(document.body.classList.contains('controller') || panel.classList.contains('overview'))
       input.v = y
       const travel = n * fullStick
+      if (travel > 0.24) t.tapUntil = 0
       const next = travel >= (extended ? focusRelease : focusEdge)
       if (next !== extended) {
         extended = next
@@ -92,6 +96,7 @@ export function controls(input: Input) {
   }
   function reset() {
     for (const id of active.keys()) release(id)
+    get('move').querySelector('b')!.textContent = panel.classList.contains('asleep') ? 'Spirit' : 'Move'
     Object.assign(input, idle)
     locked = held = extended = suppress = false
     focusPointer = -1
@@ -115,13 +120,32 @@ export function controls(input: Input) {
     const offset = playDelta(ox - x, oy - y)
     stick.style.transform = 'translate(' + offset.x + 'px,' + offset.y + 'px)'
     stick.classList.add('held')
-    active.set(e.pointerId, { name, x: ox, y: oy, radius: bounds.width / 2, stick })
+    active.set(e.pointerId, {
+      name,
+      x: ox,
+      y: oy,
+      radius: bounds.width / 2,
+      stick,
+      tapUntil: e.timeStamp + 340,
+    })
     zone.setPointerCapture(e.pointerId)
     move(e)
   }
   panel.onpointermove = move
   panel.addEventListener('lostpointercapture', (e) => release(e.pointerId))
-  panel.onpointercancel = panel.onpointerup = (e) => release(e.pointerId)
+  panel.onpointercancel = (e) => release(e.pointerId)
+  panel.onpointerup = (e) => {
+    // A tap near the knob sets the facing. A drag can still sweep the beam,
+    // and lifting after a sweep keeps the new heading until the next tap.
+    const t = active.get(e.pointerId)
+    if (
+      t?.name === 'aim' &&
+      e.timeStamp < t.tapUntil &&
+      Math.hypot(e.clientX - t.x, e.clientY - t.y) <= t.radius * 0.24
+    )
+      input.lock = !input.lock
+    release(e.pointerId)
+  }
   function focusLamp() {
     // Only an explicit button press can switch a saved lamp back on.
     if (dim) {

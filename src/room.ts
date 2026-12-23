@@ -13,6 +13,7 @@ import {
   view,
 } from './game.ts'
 import type { Input, Player, Round, SoundEvent } from './game.ts'
+import { LOCATE_COOLDOWN } from './tracking.ts'
 import { Greetings } from './greetings.ts'
 import { RoundReplay } from './replay.ts'
 
@@ -20,6 +21,8 @@ import type { Venue } from './layout.ts'
 import { Link, Motion, pack, applyChanges } from './link.ts'
 import {
   Budget,
+  CALL_COOLDOWN,
+  type LobbyCall,
   readJoin,
   readMessage,
   readResponse,
@@ -46,8 +49,9 @@ export const ready = (state: State) => state.players.filter((p) => p.online).len
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const randomId = (length: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(length)), (n) => alphabet[n % alphabet.length]).join('')
-// Older clients use a different field order for compact round updates.
-export const prefix = 'whisker-watch-v9-'
+// A seat carries a numeric cat index. Keep older rosters out of these rooms.
+export const prefix = 'whisker-watch-v12-'
+export const RETRY_LIMIT = 6
 const port = document.querySelector<HTMLMetaElement>('meta[name="local-signal"]')?.content
 const options: PeerOptions = port
   ? {
@@ -101,6 +105,10 @@ export class Room {
   motion = new Motion()
   readonly replay = new RoundReplay()
   private greetings = new Greetings()
+  onLobbyCall?: (id: number, voice: LobbyCall) => void
+  private callAfter = new Map<number, number>()
+  // Local display only. Never include these pulses in the round or the ghost's snapshots.
+  readonly locators = new Map<number, number>()
   private play = 0
   private pending = new Set<DataConnection>()
   inputs = new Map<number, Input>()
@@ -112,6 +120,7 @@ export class Room {
   token = ''
   attempts = 0
   retryAt = 0
+  private manualAfter = 0
   stopped = false
   constructor(code: string, changed: () => void, effect: (e: SoundEvent) => void) {
     this.host = !code
@@ -127,36 +136,51 @@ export class Room {
         sessionStorage.setItem(prefix + code, this.token)
       } catch {}
     }
+    this.listen()
+  }
+  private listen() {
+    const peer = this.peer
+    // A forced retry may have replaced a stalled signaling connection.
+    const active = () => peer === this.peer && !this.closed && !this.stopped
     setTimeout(() => {
-      if (!this.closed && !this.stopped && !this.peer.open)
-        this.fail('Room service unavailable. Check your network and try again.')
+      if (active() && !peer.open && !this.link?.open)
+        this.fail(
+          this.host
+            ? 'Room service unavailable. Check your network and try again.'
+            : 'Room service unavailable',
+          true,
+        )
     }, 15000)
-    this.peer.on('open', () => {
+    peer.on('open', () => {
+      if (!active()) return
       if (this.host) {
         this.status = ''
         this.changed()
       } else if (!this.link) this.connect()
     })
-    this.peer.on('disconnected', () => {
-      if (this.closed) return
+    peer.on('disconnected', () => {
+      if (!active()) return
       if (this.host && this.state.stage === 'lobby') this.status = 'Reconnecting to the room service…'
       this.changed()
       setTimeout(() => {
-        if (!this.closed && !this.peer.destroyed && this.peer.disconnected) this.peer.reconnect()
+        if (active() && !peer.destroyed && peer.disconnected) peer.reconnect()
       }, 1800)
     })
-    this.peer.on('error', (err) => {
-      if (this.closed) return
+    peer.on('error', (err) => {
+      if (!active()) return
       if (!this.host && err.type === 'peer-unavailable') {
-        this.fail('Room not found. Check the code on the TV.')
+        this.fail('Room not found', true)
         return
       }
       if (this.host && err.type === 'peer-unavailable') return
       if (this.peer.destroyed || err.type === 'unavailable-id' || err.type === 'server-error') {
-        this.fail('Room service unavailable. Go back and try again.')
+        this.fail(
+          this.host ? 'Room service unavailable. Go back and try again.' : 'Room service unavailable',
+          true,
+        )
       } else if (!this.host && !this.link?.open) this.retry()
     })
-    this.peer.on('connection', (c) => {
+    peer.on('connection', (c) => {
       if (!this.host || this.closed || c.serialization !== 'raw' || this.pending.size >= 16) {
         c.close()
         return
@@ -182,9 +206,56 @@ export class Room {
       })
     })
   }
-  fail(message: string) {
+  fail(message: string, retryable = false) {
     this.status = message
     this.stopped = true
+    this.retryAt = 0
+    this.attempts = !this.host && retryable ? Math.max(1, this.attempts) : 0
+    this.changed()
+  }
+  get reconnecting() {
+    return !this.host && !this.closed && this.attempts > 0
+  }
+  reconnectDetail(now: number) {
+    if (this.stopped) return 'Automatic retries stopped'
+    if (!navigator.onLine) return 'Automatic retries paused'
+    const wait = Math.ceil((this.retryAt - now) / 1000)
+    const step = !this.peer.open
+      ? 'Finding the room service…'
+      : wait > 0
+        ? 'Next try in ' + wait + 's'
+        : this.link?.open
+          ? 'Restoring your seat…'
+          : 'Waiting for the TV…'
+    return 'Attempt ' + this.attempts + ' of ' + RETRY_LIMIT + ' · ' + step
+  }
+  canRetryNow(now: number) {
+    return this.reconnecting && now >= this.manualAfter
+  }
+  private clearLink() {
+    // Unhook first so the old channel's close event cannot schedule another try.
+    const old = this.link
+    this.link = undefined
+    old?.close()
+  }
+  retryNow() {
+    const now = performance.now()
+    if (!this.canRetryNow(now)) return
+    this.manualAfter = now + 1000
+    if (this.stopped) this.attempts = 1
+    else if (!this.retryAt) this.attempts = Math.min(this.attempts + 1, RETRY_LIMIT)
+    this.stopped = false
+    this.retryAt = 0
+    this.status = 'Reconnecting to the TV…'
+    this.clearLink()
+    // Keep the seat token even when the phone has lost the room service.
+    if (this.peer.open && !this.peer.disconnected && !this.peer.destroyed) this.connect()
+    else {
+      const old = this.peer
+      this.peer = new Peer(options)
+      this.listen()
+      old.destroy()
+    }
     this.changed()
   }
   connect() {
@@ -245,6 +316,7 @@ export class Room {
         this.net.seq = msg.seq
         this.status = ''
         if (this.play !== msg.play || msg.state.stage !== 'hunt' || this.me !== msg.id) this.motion.reset()
+        if (this.play !== msg.play || this.me !== msg.id) this.locators.clear()
         this.play = msg.play
         this.motion.confirm(msg.ack)
         this.me = msg.id
@@ -253,6 +325,7 @@ export class Room {
         if (this.state.stage === 'hunt' && this.state.round)
           this.motion.remote.capture(this.state.round, this.me, this.lastContact)
         this.attempts = 0
+        this.manualAfter = 0
         this.changed()
       },
       () => {
@@ -268,15 +341,14 @@ export class Room {
   }
   retry() {
     if (this.closed || this.retryAt || this.stopped) return
-    if (++this.attempts > 6) {
-      this.fail('Lost the TV. Rejoin with the room code.')
+    if (this.attempts >= RETRY_LIMIT) {
+      this.fail('Couldn’t reach the TV', true)
       return
     }
+    this.attempts++
     this.retryAt = performance.now() + Math.min(4500, 600 * this.attempts)
     this.status = 'Reconnecting to the TV…'
-    const old = this.link
-    this.link = undefined
-    old?.close()
+    this.clearLink()
     this.changed()
   }
   private accept(c: DataConnection, token: string) {
@@ -328,6 +400,10 @@ export class Room {
           this.drop(id, true)
           return
         }
+        if (msg.type === 'locate') {
+          if (this.play === msg.play && p.online && this.canLocate(id, now)) this.locators.set(id, now)
+          return
+        }
         if (msg.type === 'input') {
           if (this.state.stage === 'hunt') {
             if (this.play !== msg.play || !client.net.receive(msg.seq)) return
@@ -343,6 +419,14 @@ export class Room {
           return
         }
         if (!lobby.take(now)) return false
+        if (msg.type === 'call') {
+          // Keep the cooldown on the TV seat across cat swaps and reconnects.
+          if (this.state.stage === 'lobby' && p.online && now >= (this.callAfter.get(id) ?? 0)) {
+            this.callAfter.set(id, now + CALL_COOLDOWN)
+            this.onLobbyCall?.(id, msg.voice)
+          }
+          return
+        }
         if (msg.type === 'skipIntro' && leader(this.state) === id) this.skipIntro()
         if (this.state.stage !== 'lobby' && this.state.stage !== 'end') return
         if (msg.type === 'start' && leader(this.state) === id) this.start()
@@ -369,6 +453,7 @@ export class Room {
     if (!p) return
     const c = this.clients.get(id)!
     p.online = false
+    this.locators.delete(id)
     this.inputs.delete(id)
     if (released) {
       this.clients.delete(id)
@@ -476,6 +561,7 @@ export class Room {
   private resume() {
     // An input queued before a pause cannot start a walk or use a power on resume.
     this.play++
+    this.locators.clear()
     this.inputs.clear()
     this.state.stage = 'hunt'
     this.state.reason = ''
@@ -488,6 +574,22 @@ export class Room {
     for (const k of r.keepers) k.online = online(k.id)
     if (!online(r.ghostId)) return 'Waiting for the ghost to reconnect'
     return r.keepers.some((k) => k.online) ? '' : 'Waiting for a keeper to reconnect'
+  }
+  private canLocate(id: number, now: number) {
+    return (
+      this.state.stage === 'hunt' &&
+      now - (this.locators.get(id) ?? -Infinity) >= LOCATE_COOLDOWN &&
+      this.state.round?.keepers.some((k) => k.id === id && k.online)
+    )
+  }
+  findMe(now: number) {
+    if (
+      !this.host &&
+      this.link?.open &&
+      this.canLocate(this.me, now) &&
+      send(this.link, { type: 'locate', play: this.play })
+    )
+      this.locators.set(this.me, now)
   }
   sendInput(now: number, input: Input) {
     if (!this.link?.open || !this.net.seq || this.closed || this.stopped) return

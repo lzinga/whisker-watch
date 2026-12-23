@@ -1,6 +1,7 @@
 // Exercise the shipped TV and ghost UI with a keeper phone and five simulated keepers.
 import { chromium } from 'playwright'
 import { build } from 'esbuild'
+import { checkLocator } from './locate.mjs'
 import { serve } from '../tools/serve.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
@@ -97,17 +98,11 @@ try {
   await ghost.screenshot({ path: '.test/' + variant + '-ghost.png' })
   await keeper.waitForSelector('#focus:visible')
   await keeper.screenshot({ path: '.test/' + variant + '-keeper.png' })
-  await keeper.tap('#map')
-  await keeper.waitForFunction(() => document.getElementById('mapText').textContent === 'Close map')
-  // At this aspect ratio, the full floor occupies the middle 62.5% of the display.
-  await keeper.waitForFunction(() =>
-    ['move', 'aim', 'focus', 'lamp'].every((id) => {
-      const box = document.getElementById(id).getBoundingClientRect()
-      return box.right <= innerWidth * 0.1875 || box.left >= innerWidth * 0.8125
-    }),
-  )
-  await keeper.screenshot({ path: '.test/' + variant + '-keeper-map.png' })
-  await keeper.tap('#map')
+  await keeper.waitForSelector('body.controller #padCard:visible')
+  assert.ok(await keeper.locator('#world').isHidden())
+  assert.ok(await keeper.locator('#map').isHidden())
+  assert.ok(await ghost.locator('#world').isVisible())
+  await checkLocator(tv, keeper, ghost)
   for (const [width, height] of [
     [844, 390],
     [740, 360],

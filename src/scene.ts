@@ -10,7 +10,10 @@ import { coatVertex, coatFragment, paintCoat } from './velvet.ts'
 import { Lighting, glow, vertexSource, fragmentSource, beamEnd } from './lighting.ts'
 import { Expression } from './expression.ts'
 import { SpiritMotion, spiritVertex, spiritFragment } from './spirit.ts'
+import { scarf } from './scarf.ts'
 import { FloorRings } from './rings.ts'
+import { alertBadge, goldPickup, warning } from './lantern.ts'
+import { TvLabels, locatePulse, ringColor } from './tracking.ts'
 import { intervals } from './feedback.ts'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
@@ -31,6 +34,9 @@ import {
   REFILL,
   lampOn,
   lampPower,
+  ghostHealth,
+  GOLD_RADIUS,
+  GOLD_TIME,
   rescueTarget,
 } from './game.ts'
 import type { Actor, Point, Round } from './game.ts'
@@ -157,6 +163,7 @@ export class Museum {
   spirit: ShaderMaterial
   private spiritMotion = new SpiritMotion()
   private rings: FloorRings
+  private labels = new TvLabels()
   private hands: Mesh[] = []
   ctx: CanvasRenderingContext2D
   serial = -1
@@ -164,6 +171,7 @@ export class Museum {
   power = 1
   anchor?: { x: number; y: number; width: number; mode: number }
   low = false
+  showSymbols = false
   slowFrames = 0
   stalledFrames = 0
   downsample = false
@@ -352,6 +360,10 @@ export class Museum {
     this.park = new NightPark(this.models)
     for (const [i, cat] of cats.entries()) {
       const root = new TransformNode(cat.name, this.scene)
+      const wrap = new Mesh('scarf' + i, this.scene)
+      scarf(cat.sweater, cat.drop, cat.shoulderSpread).applyToMesh(wrap)
+      wrap.material = this.coats
+      wrap.parent = root
       for (const part of [
         'body' + i,
         'head' + i,
@@ -452,8 +464,9 @@ export class Museum {
     }
     this.reset()
   }
-  stageFace(index: number, blink: number, gaze: number, twitch: number) {
+  stageFace(index: number, blink: number, gaze: number, twitch: number, fear = 0) {
     const face = this.faces.get('head' + index)!
+    face.fear = face.puff = fear
     face.blink = blink
     face.gaze = gaze
     face.twitch = twitch
@@ -565,7 +578,13 @@ export class Museum {
       closeUp = false,
       following = false,
       replay,
-    }: { closeUp?: boolean; following?: boolean; replay?: ReplayFrame } = {},
+      locators,
+    }: {
+      closeUp?: boolean
+      following?: boolean
+      replay?: ReplayFrame
+      locators?: ReadonlyMap<number, number>
+    } = {},
   ) {
     const r = me === -1 ? (replay?.round ?? view(raw, -1)) : raw
     const c = this.ctx
@@ -611,6 +630,7 @@ export class Museum {
       for (const m of [this.building, this.spirit, this.art, this.water, this.coats])
         m.setVector2('dimensions', dimensions)
       this.serial = serial
+      this.labels.reset()
       for (const face of this.faces.values()) face.reset()
       this.spiritMotion.reset()
       this.asleepAt.clear()
@@ -761,7 +781,7 @@ export class Museum {
         pose.blink = Math.max(pose.blink, ease((0.46 - remaining) / 0.24))
         pose.puff *= 1 - fold
       }
-      const size = phoneMap ? (big ? 1.46 : 1.16) : big && full ? 1.07 : 0.86
+      const size = phoneMap ? (big ? 1.46 : 1.16) : me === -1 ? (big ? 1.26 : 1.02) : 0.86
       const { leap, squash } = pose
       const tremble = gentle.matches ? 0 : pose.fear ** 2 * Math.sin(t * 31 + k.cat)
       root.position.y += size * 0.46 * leap
@@ -889,6 +909,11 @@ export class Museum {
       c.fillStyle = color
       c.strokeText(text, px(p), py(p, z))
       c.fillText(text, px(p), py(p, z))
+      if (me === -1) {
+        const width = c.measureText(text).width + 4 * pixel
+        const height = Math.max(12 * pixel, size * scale)
+        this.labels.signs.push({ x: px(p) - width / 2, y: py(p, z) - height, w: width, h: height * 1.25 })
+      }
     }
     const gold = '#ffd163',
       mint = '#74ffe9'
@@ -903,7 +928,7 @@ export class Museum {
       if (lampOn(k)) {
         const source = this.light.emitters[k.cat]
         c.globalAlpha = lampPower(k)
-        glow(c, px(source), py(source), scale * 0.48, '#ffad396c')
+        glow(c, px(source), py(source), scale * (k.gold ? 1.03 : 0.48), k.gold ? '#ffdf5abf' : '#ffad396c')
         glow(c, px(source), py(source), scale * 0.114, '#fff4b3b4')
         c.globalAlpha = 1
       }
@@ -938,11 +963,15 @@ export class Museum {
     }
     c.globalCompositeOperation = 'source-over'
     if (replay) replayTrails(c, replay, px, py, pixel)
+    if (r.drop) {
+      ring(r.drop, GOLD_RADIUS, gold, 0.09)
+      goldPickup(c, px(r.drop), py(r.drop, 0.62), Math.max(13 * pixel, 0.62 * scale), t)
+    }
     for (const i of r.active) {
       const s = stations[i]
       glow(c, px(s), py(s, 0.45), scale * 1.44, '#33e7cb64')
       ring(s, 1.02 + 0.04 * Math.sin(t * 4), '#6ff5dc', 0.046)
-      if (!self || distance(self, s) > 1.05) {
+      if ((!self || distance(self, s) > 1.05) && !team.some((k) => distance(k, s) < 1.1)) {
         const height = py(s, 1.92) < 78 * pixel ? -0.93 : 1.92
         label(s, full || closeUp ? 'Oil' : 'Oil pump', mint, height, 0.36)
       }
@@ -965,22 +994,24 @@ export class Museum {
       ring(self, POUNCE, r.lit ? '#78ffe8bf' : '#ff946cb3', 0.036)
     for (const k of r.keepers) {
       if (!k.online || (closeUp && !full)) continue
-      const color = cats[k.cat].ring
-      ring(k, 0.51, color, 0.049)
+      const color = me === -1 ? ringColor(k.cat) : cats[k.cat].ring
+      if (me === -1) {
+        ring(k, 0.61, color, 0.115)
+        const pulse = locatePulse(locators?.get(k.id), now, gentle.matches)
+        if (pulse) ring(k, 0.89 + 0.76 * pulse, color, 0.115 + 0.044 * pulse)
+      } else ring(k, 0.51, color, 0.049)
       if (k.down) {
-        label(
-          k,
-          k.meow > 2.7
-            ? 'MEOW!'
-            : k.revive
-              ? 'Reviving…'
-              : k.wake
-                ? 'Wake in ' + Math.ceil(k.wake) + 's'
-                : 'Z z z',
-          '#fcaed8',
-          1.65,
-          0.34,
-        )
+        if (me !== -1) {
+          const sleepLabel =
+            k.meow > 2.7
+              ? 'MEOW!'
+              : k.revive
+                ? 'Reviving…'
+                : k.wake
+                  ? 'Wake in ' + Math.ceil(k.wake) + 's'
+                  : 'Z z z'
+          label(k, sleepLabel, '#fcaed8', 1.65, 0.34)
+        }
         ring(k, 0.82, '#fac9e875', 0.052)
         if (k.revive) ring(k, 0.82, mint, 0.105, k.revive / REVIVE)
         const soul = { x: k.x + k.spiritX, y: k.y + k.spiritY }
@@ -990,18 +1021,20 @@ export class Museum {
         continue
       }
       if (k.caught) {
-        if (k.id !== me && !hunter) label(k, 'HELP!', '#ff887e', 2.4, 0.48)
+        if (me !== -1 && k.id !== me && !hunter)
+          label(k, cats[k.cat].name + ' · HELP!', '#ff887e', 2.6, 0.45)
         ring(k, 0.82, '#ff5656', 0.117, r.grab / r.hold)
         continue
       }
       if (k.safe) ring(k, 0.76, '#81fedd', 0.05)
+      if (k.gold) ring(k, 0.9, gold, 0.11, k.gold / GOLD_TIME)
       if (k.refill) ring(k, 0.89, gold, 0.09, k.refill / REFILL)
       if (k.fear && !hunter && !replay) {
         const phase = gentle.matches
           ? 0.35
           : ((now - (me === k.id ? this.lastPulse : 0)) % intervals[k.fear]) / intervals[k.fear]
         c.globalAlpha = 0.8 * (1 - phase)
-        ring(k, 0.56 + 0.39 * phase, k.fear >= 4 ? '#ff8161' : gold, 0.05)
+        ring(k, 0.56 + 0.39 * phase, warning(k.fear)!.color, 0.05)
         c.globalAlpha = 1
       }
       if (hunter) {
@@ -1010,9 +1043,10 @@ export class Museum {
           y = py(k, big ? 3.25 : 2.65)
         c.fillStyle = '#03051e'
         c.fillRect(left - 1, y - 1, width + 2, 5 * pixel + 2)
-        c.fillStyle = k.battery < 7 ? '#ff7063' : lampOn(k) ? gold : '#a8c4dc'
-        c.fillRect(left, y, (width * k.battery) / CAPACITY, 5 * pixel)
+        c.fillStyle = k.gold ? gold : k.battery < 7 ? '#ff7063' : lampOn(k) ? gold : '#a8c4dc'
+        c.fillRect(left, y, width * (k.gold ? k.gold / GOLD_TIME : k.battery / CAPACITY), 5 * pixel)
         if (!lampOn(k)) label(k, 'OFF', '#accce9', 3.85)
+        else if (k.gold) label(k, '★ ' + Math.ceil(k.gold) + 's', gold, 3.85)
         else if (!k.battery) label(k, 'DIM', gold, 3.85)
         if (lampOn(k)) {
           c.beginPath()
@@ -1027,6 +1061,15 @@ export class Museum {
           c.strokeStyle = '#fff5af'
           c.lineWidth = 1.8 * pixel
           c.stroke()
+        }
+      } else if (me === -1) {
+        if (!replay && k.fear) {
+          const radius = Math.max(10 * pixel, scale * (big ? 0.42 : 0.33))
+          const side = px(k) > w - 4 * radius ? -1 : 1
+          const x = px(k) + side * 3 * radius,
+            y = py(k, 1.03)
+          this.labels.signs.push({ x: x - radius, y: y - radius, w: 2 * radius, h: 2 * radius })
+          alertBadge(c, k.fear, x, y, radius)
         }
       } else if (k.id !== me || k.fear) {
         const warning = !replay && k.fear
@@ -1055,7 +1098,6 @@ export class Museum {
       if (!gentle.matches && (hunter || r.lit || replay))
         this.spiritMotion.shimmer(c, gx, gy, radius, t, ghost, tilt, this.light.emitters, px, py)
       if (hunter && r.victim >= 0) ring(g, POUNCE, '#ffcb78', 0.12, r.grab / r.hold)
-      if (r.escape) ring(g, 0.9, '#cbbcff', 0.053, r.escape / 2.25)
       if (r.dash > 4.6 && !gentle.matches) {
         const fade = (r.dash - 4.6) / 0.4
         const trail = Math.min(1, (5 - r.dash) / 0.18)
@@ -1067,7 +1109,10 @@ export class Museum {
         }
         c.globalAlpha = 1
       }
-      if (r.lit) label(g, 'LIT', gold, 2.43)
+      if (r.lit) {
+        const hit = me === -1 ? ghostHealth(r) + ' HP' : 'LIT'
+        label(g, hit, gold, py(g, 3) < 28 * pixel ? -1.45 : 3, 0.65)
+      }
       c.restore()
       if (me === r.ghostId && r.victim < 0) {
         ring(g, POUNCE, '#80fde2bf', 0.06)
@@ -1106,6 +1151,16 @@ export class Museum {
         c.restore()
       }
     }
+    if (me === -1)
+      this.labels.draw(
+        c,
+        team.map((keeper) => ({ keeper, x: px(keeper), y: py(keeper, 1.03) })),
+        scale,
+        big,
+        now,
+        locators,
+        this.showSymbols,
+      )
     this.rings.flush()
     this.scene.render()
   }

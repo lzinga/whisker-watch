@@ -2,6 +2,7 @@ import cats from './cats.json' with { type: 'json' }
 import {
   actions,
   DASH_RANGE,
+  GOLD_TIME,
   command,
   idle,
   targets,
@@ -15,10 +16,14 @@ import { yowls } from './yowls.ts'
 import type { Receipt } from './link.ts'
 import type { State } from './room.ts'
 
+export const CALL_COOLDOWN = 2200
+export type LobbyCall = 'meow' | 'boo' | 'ding'
 export type Message =
+  | { type: 'call'; voice: LobbyCall }
   | { type: 'cat'; cat: number }
   | { type: 'volunteer'; yes: boolean }
   | { type: 'leave' | 'start' | 'skipIntro' | 'refresh' }
+  | { type: 'locate'; play: number }
   | { type: 'pong'; sent: number }
   | { type: 'input'; input: Input; seq: number; play: number }
 export type Join = { type: 'join'; token: string }
@@ -70,17 +75,24 @@ export function readMessage(data: unknown): Message | undefined {
         axis(c.u) &&
         axis(c.v) &&
         bool(c.focus) &&
+        bool(c.lock) &&
         actions.every((key) => bool(c[key])) &&
         integer(c.trick, -1, targets.length - 1)
       )
         return msg
       break
     }
+    case 'locate':
+      if (count === 2 && integer(msg.play)) return msg
+      break
     case 'leave':
     case 'start':
     case 'skipIntro':
     case 'refresh':
       if (count === 1) return msg
+      break
+    case 'call':
+      if (count === 2 && (msg.voice === 'meow' || msg.voice === 'boo' || msg.voice === 'ding')) return msg
       break
     case 'volunteer':
       if (count === 2 && bool(msg.yes)) return msg
@@ -99,7 +111,7 @@ export function roleInput(c: Input, ghost: boolean) {
   const { x, y } = c
   return ghost
     ? command({ x, y, dash: c.dash, pounce: c.pounce, blackout: c.blackout, trick: c.trick })
-    : command({ x, y, u: c.u, v: c.v, focus: c.focus, lamp: c.lamp, meow: c.meow })
+    : command({ x, y, u: c.u, v: c.v, focus: c.focus, lock: c.lock, meow: c.meow })
 }
 
 const sounds = new Set([
@@ -122,7 +134,8 @@ const sounds = new Set([
   'dash',
   'beam',
   'save',
-  'heart',
+  'milestone',
+  'gold',
   'lastStand',
 ])
 function sound(e: SoundEvent) {
@@ -141,6 +154,10 @@ function actor(p: Actor) {
     seat(p.id) &&
     cat(p.cat) &&
     integer(p.fear, 0, 5) &&
+    bool(p.lock) &&
+    finite(p.gold) &&
+    p.gold >= 0 &&
+    p.gold <= GOLD_TIME &&
     [
       p.x,
       p.y,
@@ -148,6 +165,7 @@ function actor(p: Actor) {
       p.battery,
       p.refill,
       p.safe,
+      p.sprint,
       p.out,
       p.revive,
       p.spiritX,
@@ -173,9 +191,20 @@ function round(r: Round) {
     r.active.every((i) => integer(i, 0, board.cells.length - 1)) &&
     integer(r.effect, -1, board.targets.length - 1) &&
     integer(r.victim, -1, 7) &&
-    integer(r.maxHearts, 1, 8) &&
-    integer(r.goal, 1, 8) &&
-    integer(r.hearts, 0, r.maxHearts) &&
+    integer(r.goal, 2, 8) &&
+    finite(r.hp) &&
+    r.hp >= 0 &&
+    r.hp <= 100 &&
+    bool(r.goldOffered) &&
+    (r.drop === null ||
+      (r.goldOffered &&
+        r.drop &&
+        finite(r.drop.x) &&
+        finite(r.drop.y) &&
+        r.drop.x > 0 &&
+        r.drop.y > 0 &&
+        r.drop.x <= board.width &&
+        r.drop.y <= board.height)) &&
     integer(r.bells, 0, r.goal) &&
     finite(r.dashLeft) &&
     r.dashLeft >= 0 &&
@@ -185,10 +214,8 @@ function round(r: Round) {
     [
       r.time,
       r.duration,
-      r.exposure,
       r.flash,
       r.nextFlash,
-      r.escape,
       r.grab,
       r.pounce,
       r.dash,

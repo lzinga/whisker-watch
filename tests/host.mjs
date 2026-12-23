@@ -2,6 +2,7 @@
 // directly from the menu, without Practice or Cat Studio warming up first.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
+import { checkLocator } from './locate.mjs'
 import { serve } from '../tools/serve.mjs'
 
 const server = serve(3737, '127.0.0.1')
@@ -75,33 +76,62 @@ try {
   await blocked.click('#hostMap')
   await blocked.waitForSelector('#lobby:visible')
   const code = await blocked.innerText('#roomCode')
+  const sceneRequests = []
   async function phone() {
     const p = await browser.newPage({ viewport: { width: 740, height: 360 }, hasTouch: true })
     p.on('pageerror', (error) => errors.push(error.message))
+    await p.route('**/assets/scene-*.js', (route) => {
+      sceneRequests.push(p)
+      return route.abort()
+    })
     await p.goto(url + '#join=' + code)
     await p.tap('#entryForm .gold')
     await p.waitForSelector('#phone:visible')
+    await p.waitForFunction(() =>
+      [...document.querySelectorAll('#cats img')].every((image) => image.naturalWidth === 200),
+    )
     return p
   }
   const first = await phone()
   await first.tap('#opt')
   await first.waitForSelector('#opt[aria-pressed=true]')
   const second = await phone()
+  await first.waitForSelector('#party span:nth-child(2)')
+  assert.equal(await second.locator('#party span svg').count(), 1)
+  await first.tap('[data-call=meow]')
+  await blocked.waitForSelector('#players .seat:first-child strong:text("Meow!")')
+  assert.equal(await first.locator('#calls button:disabled').count(), 3)
+  assert.ok(await second.isEnabled('[data-call=boo]'))
+  await second.tap('[data-call=boo]')
+  await blocked.waitForSelector('#players .seat:nth-child(2) strong:text("Boo!")')
+  await first.waitForSelector('[data-call=ding]:enabled')
+  await first.tap('[data-call=ding]')
+  await blocked.waitForSelector('#players .seat:first-child strong:text("Ding!")')
+  assert.equal(sceneRequests.length, 0, 'Joining should not download the 3D scene')
   await blocked.click('#start')
   await blocked.click('#skipIntro')
   await blocked.waitForSelector('#hud:visible')
   await first.waitForSelector('#pounce:visible')
   await second.waitForSelector('#focus:visible')
+  assert.ok(sceneRequests.includes(first) && !sceneRequests.includes(second))
+  assert.ok(await first.isHidden('#world'))
+  assert.ok(await first.isVisible('#effects'))
+  await first.waitForFunction(() =>
+    [...document.querySelectorAll('#tricks button')].every((button) => parseFloat(button.style.left) > 0),
+  )
+  await first.tap('#tricks button:first-child')
+  await first.waitForSelector('#tricks button:disabled')
   assert.ok(await blocked.isHidden('#world'))
   assert.ok(await blocked.isVisible('#effects'))
   await blocked.waitForFunction(() => document.querySelector('#effects').width === innerWidth)
+  await checkLocator(blocked, second, first)
   await blocked.click('#pauseBtn')
   await blocked.click('#returnLobby')
   await blocked.click('#wavesMap')
   await blocked.click('#start')
   await blocked.waitForSelector('#hud:visible')
   assert.equal(await blocked.innerText('#identity'), 'Wild Waves')
-  console.log('WebGL unavailable on TV: two 3D phones joined and started both maps')
+  console.log('Two phones joined without 3D, the ghost used a trick and the TV hosted both maps')
   assert.deepEqual(errors, [])
 } catch (error) {
   console.error(error, errors)

@@ -2,6 +2,7 @@ import { layouts, terrain } from './layout.ts'
 import {
   advanceDash,
   DASH_RANGE,
+  GOLD_TIME,
   carryKeepers,
   walk,
   clear,
@@ -18,15 +19,13 @@ import {
 // dropped patch cannot be applied to the wrong baseline, even on a rejoin.
 const roundFields = [
   'time',
-  'exposure',
+  'hp',
   'flash',
   'dash',
   'dashLeft',
   'blackout',
   'pounce',
-  'hearts',
   'bells',
-  'escape',
   'victim',
   'grab',
   'dark',
@@ -41,6 +40,8 @@ const actorFields = [
   'battery',
   'refill',
   'safe',
+  'sprint',
+  'gold',
   'out',
   'revive',
   'meow',
@@ -51,11 +52,20 @@ const actorFields = [
 const q = (value: number) => Math.round(value * 1000)
 export function pack(r: Round) {
   const values = roundFields.map((k) => q(r[k]))
-  values.push(q(r.opacity ?? 1), +r.lit, +r.lastStand, ...r.active)
+  values.push(
+    q(r.opacity ?? 1),
+    +r.lit,
+    +r.lastStand,
+    ...r.active,
+    +r.goldOffered,
+    q(r.drop?.x ?? 0),
+    q(r.drop?.y ?? 0),
+  )
   for (const k of [r.ghost, ...r.keepers]) {
     for (const field of actorFields) values.push(q(k[field]))
     values.push(
-      (k.fear << 6) |
+      (k.fear << 7) |
+        (+k.lock << 6) |
         (+k.down << 5) |
         (+k.caught << 4) |
         (+k.dim << 3) |
@@ -72,6 +82,17 @@ export function applyChanges(r: Round, changes: number[]) {
   // Validate the whole patch before touching the last confirmed round.
   const board = layouts[r.variant]
   const start = roundFields.length
+  const bounds = [
+    1000,
+    1,
+    1,
+    board.cells.length - 1,
+    board.cells.length - 1,
+    1,
+    q(board.width),
+    q(board.height),
+  ]
+  const actors = start + bounds.length
   for (let i = 0; i < changes.length; i += 2) {
     const field = changes[i],
       value = changes[i + 1]
@@ -92,20 +113,20 @@ export function applyChanges(r: Round, changes: number[]) {
       } else if (
         value < 0 ||
         (key === 'dashLeft' && value > q(DASH_RANGE)) ||
-        (key === 'hearts' && (value % 1000 || value > q(r.maxHearts))) ||
+        (key === 'hp' && value > q(100)) ||
         (key === 'bells' && (value % 1000 || value > q(r.goal)))
       )
         return false
-    } else if (field < start + 5) {
-      const limit = field === start ? 1000 : field < start + 3 ? 1 : board.cells.length - 1
-      if (value < 0 || value > limit) return false
-    } else if (
-      (field - start - 5) % (actorFields.length + 1) === actorFields.length &&
-      (value < 0 || value >= 6 << 6)
-    )
-      return false
+    } else if (field < actors) {
+      if (value < 0 || value > bounds[field - start]) return false
+    } else {
+      const pos = (field - actors) % (actorFields.length + 1)
+      if (pos === actorFields.length && (value < 0 || value >= 6 << 7)) return false
+      if (actorFields[pos] === 'gold' && (value < 0 || value > q(GOLD_TIME))) return false
+    }
     v[field] = value
   }
+  if (!!v[actors - 2] !== !!v[actors - 1] || (v[actors - 2] && !v[actors - 3])) return false
   let i = 0
   const read = () => v[i++]
   for (const field of roundFields) r[field] = read() / 1000
@@ -113,6 +134,10 @@ export function applyChanges(r: Round, changes: number[]) {
   r.lit = !!read()
   r.lastStand = !!read()
   r.active = [read(), read()]
+  r.goldOffered = !!read()
+  const x = read() / 1000,
+    y = read() / 1000
+  r.drop = x ? { x, y } : null
   for (const k of [r.ghost, ...r.keepers]) {
     for (const field of actorFields) k[field] = read() / 1000
     const bits = read()
@@ -122,7 +147,8 @@ export function applyChanges(r: Round, changes: number[]) {
     k.dim = !!(bits & 8)
     k.caught = !!(bits & 16)
     k.down = !!(bits & 32)
-    k.fear = bits >> 6
+    k.lock = !!(bits & 64)
+    k.fear = bits >> 7
   }
   return true
 }
@@ -316,7 +342,7 @@ export class Motion {
   }
   urgent(c: Input) {
     const old = this.samples.at(-1)?.input
-    if (!old || c.focus !== old.focus) return true
+    if (!old || c.lock !== old.lock || c.focus !== old.focus) return true
     // Send stick starts, releases and sharp turns on the next input tick.
     const changed = (x: number, y: number, a: number, b: number) =>
       !!(x || y) !== !!(a || b) || Math.hypot(x - a, y - b) >= 0.32
@@ -375,7 +401,7 @@ export class Motion {
           const before = r.time - (end - ms - leadStart) / 1000
           carryKeepers(r, before, before - step / 1000, board, [target])
         }
-        walk(target, s.input, ghost, step / 1000, board)
+        walk(target, s.input, ghost, step / 1000, board, r.lit)
         ms -= step
       }
     }
@@ -393,14 +419,7 @@ export class Motion {
     let dashLeft = r.dashLeft
     const pose = (p: Actor) => {
       const ghost = p === r.ghost
-      if (
-        !p.online ||
-        p.x < 0 ||
-        age > staleAfter ||
-        p.caught ||
-        p.down ||
-        (ghost && r.victim >= 0)
-      ) {
+      if (!p.online || p.x < 0 || age > staleAfter || p.caught || p.down || (ghost && r.victim >= 0)) {
         if (p.id === id) this.local = undefined
         return p
       }

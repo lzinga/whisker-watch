@@ -1,5 +1,7 @@
 ### Audio credits
 
+- The project owner supplied *Tiptoe Through the Hall*. Both files contained the same recording. The game uses four edited MP3 passages from it. *Velvet Paws* and *Moonlit Pier* are original arrangements written in TypeScript for the game's Web Audio instruments.
+
 - [New CC0 field recordings, authors and sources](public/audio/places/README.md) for the museum draft, insects, lake, coaster and chimes. The sound tour is recorded from the game mixer, including the music and Silas recording credited below.
 
 - [Additional recorded effects and CC0 sources](public/audio/foley/README.md)

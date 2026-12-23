@@ -12,14 +12,18 @@ ink = mat('321e38')
 nose = mat('f48788', 13)
 star = mat('ffde93',11)
 eye_level = 1.194
+PIPPIN = 3
+LUCKY = 4
 MOCHI = 5
+SNICKERS = 6
+FRISKY = 7
 SUSHI = 8
 BRAMBLE = 9
 BUTTERNUT = 10
 MITTENS = 11
 OREGANO = 12
-SNICKERS = 13
 BLACK_CATS = (BRAMBLE,MITTENS)
+COPYCATS = (LUCKY,FRISKY,PIPPIN)
 WHITE_PAWS = 'fffaf1'
 
 
@@ -153,11 +157,11 @@ def brush_tail(cat,rest,tabby=False):
 
 
 def tail(cat,i,rest=False):
-    if i in BLACK_CATS or i in (MOCHI,BUTTERNUT):
+    if i in BLACK_CATS or i in (MOCHI,BUTTERNUT,LUCKY):
         brush_tail(cat,rest,i==BUTTERNUT)
         return
     # A single continuous tapered plume, with material bands across its curve.
-    fluffy=i in (1,4,7)
+    fluffy=i==1
     p=[]
     for j in range(33):
         t=j/32
@@ -185,14 +189,15 @@ def tail(cat,i,rest=False):
         if i==SUSHI:
             radius=(.111-.021*t)*sqrt(max(.0001,1-max(0,(t-.78)/.22)**2))
         ring=[tuple(center+radius*(1+.048*sin(a*5+t*7))*(cos(a)*u+sin(a)*v)) for a in [tau*k/14 for k in range(14)]]
-        stripe=i in (1,2,6,7) and 0<j<28 and (j//4)%2
-        point=j>26 and i in (0,2,3,6)
+        stripe=i in (1,2) and 0<j<28 and (j//4)%2
+        point=j>26 and i in (0,2)
         dye=cat['point' if stripe or point else 'fur']
+        if i==FRISKY: dye=cat['point'] if j<27 else cat['fur']
         if i==SUSHI:
             dye=cat['point'] if j>=23 or 11<=j<=15 else '887058'
         if not rest and j in range(7,30,4):
             tail_locks(center,d,radius,dye,(j-7)//4)
-        if i in (OREGANO,SNICKERS):
+        if i in (OREGANO,SNICKERS,PIPPIN):
             # Continuous coat with smooth normals along the whole tail.
             solid.append(ring)
             continue
@@ -334,8 +339,25 @@ def mask(i,x,y,z):
     if i==MOCHI: return mochi_mask(x,y,z)
     if i==BUTTERNUT: return butternut_mask(x,y,z)
     if i==OREGANO: return oregano_mask(x,y,z)
-    x=abs(x)
     def soft(v): return max(0,min(1,v))
+    if i==FRISKY:
+        # The patch wraps around just the right eye and joins the dark ear.
+        patch=((x-.348-.18*(z-1.26))/.296)**2+((z-1.362)/.318)**2
+        return soft((1.05-patch)*8)*soft((y+.25)*6)
+    if i==PIPPIN:
+        # Narrow white blaze, widening into two rounded white cheeks.
+        blaze=soft((.014+.128*(1.52-z)-abs(x-.011))/.021+.5)*soft((1.558-z)*27)
+        muzzle=soft((1.095-z-.94*x*x)*32+.5)
+        return soft((y-.016)*7)*max(blaze,muzzle)
+    if i==LUCKY:
+        # Uneven copper streaks curve from the brows toward the crown.
+        t=soft((z-1.35)/.24)
+        fore=exp(-((x+.073-.109*t*t)/(.014+.032*sin(pi*t)))**2)
+        side=exp(-((x+.31-.169*t)/(.026+.037*sin(pi*t)))**2)
+        cheeks=max(exp(-((z-1.069-.178*j+.65*(abs(x)-.44))/.033)**2) for j in (0,1))
+        return soft((y+.06)*6)*max(soft((z-1.346)*17)*max(fore,.87*side),
+                                     .92*cheeks*soft((abs(x)-.33)*9))
+    x=abs(x)
     face=soft((y+.07)*6)
     d=((x-.209)/.242)**2+((z-1.197)/.225)**2
     if i==SUSHI:
@@ -361,26 +383,21 @@ def mask(i,x,y,z):
     if i==1:
         bridge=soft((x-.032-max(0,1.17-z)*.82+.7*(z-1.22))/.086)
         value=face*bridge*max(soft(1.47-d*.83),.79*soft((z-.90)*7)*soft((1.47-z)*7))
-    elif i==3:
-        value=.36*soft((z-1.13)*3)+.31*soft(-y*4)
-    elif i==4:
-        value=.19*soft(1.35-d)+.34*soft((z-1.31)*4)
     else:
         value=face*.35*soft(1.25-d)
-    if i in (0,1,2,6,7):
+    if i in (0,1,2):
         # Three tapered forehead stripes and short curved cheek markings.
         streak=max(exp(-((x-.134*j-.29*j*(z-1.42))/(.032+.012*j))**2)
                    *soft((z-1.343-.059*j)*10) for j in (0,1))
         cheek=max(exp(-((z-1.065-.102*j-.25*(x-.42))/.034)**2) for j in range(2))
         value=max(value,(.27 if i==0 else .94)*face*max(streak,cheek*soft((x-.341)*7)))
-    if i==7: value=max(value,.95*soft((x+.46*z-1.004)*9))
     return min(1,value)
 
 
 def head_surface(i,cat,weights,rest):
     n,levels=(38,22) if rest else (76,40)
     if i in (MOCHI,SUSHI,BUTTERNUT,OREGANO): n,levels=(64,38) if rest else (112,60)
-    if i==SNICKERS: n,levels=(92,46) if rest else (148,72)
+    if i==SNICKERS or i in COPYCATS: n,levels=(92,46) if rest else (148,72)
     base=len(verts)
     rows=[]
     for k in range(levels+1):
@@ -406,7 +423,7 @@ def head_surface(i,cat,weights,rest):
     strip(rows,mat(cat['fur'],12 if i in BLACK_CATS else 32))
 
 
-def eye(s,cat,asleep,round_pupil=False,black=False,slender=False):
+def eye(s,cat,asleep,round_pupil=False,black=False,slender=False,playful=False):
     x=s*.209
     if asleep:
         path=[(x+s*.111*k,.428-.034*k-.009*k*k,1.179+.045*k*k) for k in (-1,-.5,0,.5,1)]
@@ -419,6 +436,12 @@ def eye(s,cat,asleep,round_pupil=False,black=False,slender=False):
     rot=(0,0,-s*.274)
     gem(x,.398,eye_level,.152,.057,.165,mat('2a1729',7),24,12,rot)
     gem(x,.417,eye_level-.006,.136,.054,.146,mat(cat['eyes'],4),24,12,rot)
+    if playful:
+        # A sideways glance with more iris showing than the round pupils.
+        gem(x+.024,.452-s*.007,eye_level+.014,.064,.034,.079,mat('171521',5),20,10,rot)
+        gem(x+.005,.484,eye_level+.052,.021,.01,.024,mat('fffdf2',6),10,6,rot)
+        gem(x+.047,.481-s*.012,eye_level-.011,.011,.007,.012,mat('d6fffd',6),8,5)
+        return
     if slender:
         # Narrow, high-contrast pupils leave the pale iris visible.
         gem(x-s*.005,.454,eye_level+.008,.055,.035,.117,mat('171521',5),20,10,rot)
@@ -684,8 +707,113 @@ def butternut_ruff(s,cat):
             (s*.533,.027,1.928)],[.047,.029,.001],cat['point'],8)
 
 
+def lucky_ruff(s,cat):
+    # Flared cheek locks with smaller copper tufts sitting on the surface.
+    fur,copper=cat['fur'],cat['point']
+    for j,(x,z,sweep) in enumerate([(.655,1.286,.064),(.736,1.181,.053),
+            (.766,1.074,-.052),(.725,.961,-.084),(.622,.873,-.117),(.491,.815,-.098)]):
+        y=.102+.033*j
+        curved_stroke([(s*.27,y-.134,z+.079),(s*(x-.23),y-.077,z+.04),
+                       (s*(x-.096),y,z-.008),(s*x,y+.027,z+sweep)],
+                      [.113,.176,.099,.001],mat(fur,12),11)
+        if j in (1,2,4):
+            curved_stroke([(s*(x-.357),y+.048,z+.105),(s*(x-.237),y+.106,z+.056),
+                           (s*(x-.137),y+.096,z+.02),(s*(x-.056),y+.088,z+sweep*.49)],
+                          [.008,.049,.025,.001],mat(copper,12),8)
+    # Swept tufts above both ears.
+    for j,dye in enumerate([fur,copper]):
+        curved_stroke([(s*.438,.048,1.683),(s*.495,.053,1.846-j*.064),
+                       (s*.609,.046,1.869-j*.064),(s*.655,.045,1.821-j*.077)],
+                      [.057,.051-j*.016,.024,.001],mat(dye,12),9)
+
+
+def copycats_eye(s,i,cat,asleep):
+    # Keep the iris, pupil and glints on the animated eye rig. The upper
+    # edge of Lucky's lenses tucks under the heavy, nearly horizontal lid.
+    start=len(verts)
+    eye(s,cat,asleep,round_pupil=i==PIPPIN,black=i!=FRISKY or s>0,slender=i==LUCKY,playful=i==FRISKY)
+    if asleep: return
+    for j in range(start,len(verts)):
+        x,y,z=verts[j]
+        u=(s*x-.209)/.15
+        if i==LUCKY:
+            dz=z-eye_level
+            z=eye_level+.83*min(dz,0)+.16*max(dz,0)-.012*u
+        elif i==FRISKY:
+            z=eye_level+(.84+.12*s)*(z-eye_level)+.029*u
+        else:
+            z+=.014*(1-u*u)
+        verts[j]=(x,y,z)
+    if i==LUCKY:
+        gem(s*.207,.396,1.26,.151,.057,.091,mat('714c49',7),24,12,(0,0,-s*.274))
+        curved_stroke([(s*.064,.472,1.228),(s*.147,.495,1.218),(s*.252,.476,1.212),
+                       (s*.344,.423,1.202),(s*.39,.368,1.236)],
+                      [.003,.015,.015,.014,.001],mat('200f1c',7),8)
+    if i==PIPPIN:
+        # A raised brow and a worried, drooping one distinguish the two tuxedos.
+        heights=(1.395,1.476,1.478,1.403) if s<0 else (1.456,1.387,1.376,1.404)
+    elif i==FRISKY:
+        heights=(1.342,1.392,1.431,1.356) if s<0 else (1.366,1.462,1.482,1.421)
+    else:
+        heights=(1.369,1.418,1.407,1.354)
+    dye=ink if i==FRISKY and s<0 else 'ebbd9b' if i==LUCKY else 'fff2df'
+    path=[]
+    for x,z in zip((.082,.159,.237,.327),heights):
+        b=(z-1.174)/.446
+        y=.443*(1-.06*b)*sqrt(max(0,1-b*b-(x/(.554*(1-.073*b)))**2))
+        path.append((s*x,y+.015,z))
+    curved_stroke(path,[.003,.023,.018,.001],dye,7)
+
+
+def copycats_face(i,cat,asleep):
+    # The same face is used for the sleeping model, with closed eyes and
+    # the tongue tucked away. Keep Pippin's white chin clear of any spots.
+    fur,mark=cat['fur'],cat['point']
+    chin='c9b3ab' if i==LUCKY else mark if i==PIPPIN else fur
+    gem(0,.389,.926,.158,.087,.091,chin,20,10)
+    if i==LUCKY:
+        for j in (-1,0,1):
+            stroke([(.046*j,.431,.99),(.052*j,.453,.921),(.067*j,.417,.816+.038*abs(j))],
+                   [.051,.072,.001],chin,9)
+    for s in (-1,1):
+        start=len(verts)
+        earcoat=mark if i==FRISKY and s>0 else fur
+        ear(s,earcoat,1.795 if i==LUCKY else 1.846,chin,rounded=True)
+        if i==LUCKY: lucky_ruff(s,cat)
+        if i==FRISKY and s<0:
+            for j in range(start,len(verts)):
+                x,y,z=verts[j]
+                verts[j]=(x-.47*(z-1.44),y,1.44+.67*(z-1.44))
+        copycats_eye(s,i,cat,asleep)
+        gem(s*.08,.433,1.009,.12,.08,.088,chin,20,10)
+        if i==PIPPIN and not asleep:
+            smile=[(s*.005,.519,.986),(s*.047,.516,.973),(s*.061,.509,.945)]
+        elif i==FRISKY and not asleep:
+            smile=[(s*.068,.524,.963),(s*.128,.519,.984),(s*.164,.5,1.034)]
+        else:
+            smile=[(s*.019,.519,.976),(s*.082,.519,.973),(s*.127,.5,1.004)]
+        curved_stroke([(0,.522,1.05),(0,.522,.992),*smile],
+                      [.007,.009,.01,.009,.001],ink,7)
+        for j in range(3):
+            bend=(j-1)*.088
+            curved_stroke([(s*.16,.492,1.004+.024*j),(s*.306,.507,1.06+bend*.42),
+                           (s*.539,.435,1.067+bend*.85),(s*.668,.37,1.016+bend)],
+                          [.002,.007,.006,.001],ink if i==FRISKY else mat('ffedce',9),6)
+    if i==FRISKY and not asleep:
+        gem(.018,.494,.934,.119,.034,.069,ink,18,10,(0,.18,0))
+        gem(.061,.524,.907,.071,.029,.103,mat('ff7786',13),20,12,(0,-.73,0))
+        curved_stroke([(.021,.55,.957),(.053,.555,.94),(.08,.554,.895)],
+                      [.004,.006,.001],mat('c7385c',13),6)
+    lathe(0,.519,1.066,[(.001,.003,-.04),(.031,.025,-.021),(.061,.032,.014),
+                        (.042,.024,.028),(.002,.002,.028)],mat('ff848a',13),16)
+    gem(-.013,.55,1.081,.016,.005,.006,mat('ffdacc',6),8,5)
+
+
 def face(i,cat,weights,asleep=False):
     head_surface(i,cat,weights,asleep)
+    if i in COPYCATS:
+        copycats_face(i,cat,asleep)
+        return
     if i==SNICKERS:
         snickers_face(cat,weights,asleep)
         return
@@ -701,9 +829,9 @@ def face(i,cat,weights,asleep=False):
     coat,mark=cat['fur'],cat['point']
     black=i in BLACK_CATS
     tabby=i==BUTTERNUT
-    bib=mat(coat,12) if black else 'e5c298' if tabby else ['b2a2a4','ffefdb','ffdaaa','70637b','fff6e9','ffe1bc','c4bec0','ffe4bd','f3dfbe'][i]
-    earcoat=mark if i in (1,7,SUSHI,BUTTERNUT) else coat
-    fluffy=i in (1,4,7)
+    bib=mat(coat,12) if black else 'e5c298' if tabby else {0:'b2a2a4',1:'ffefdb',2:'ffdaaa',SUSHI:'f3dfbe'}[i]
+    earcoat=mark if i in (1,SUSHI,BUTTERNUT) else coat
+    fluffy=i==1
     if tabby:
         gem(0,.386,.923,.176,.09,.096,'ffeece',18,9)
         for j in range(-2,3):
@@ -711,7 +839,7 @@ def face(i,cat,weights,asleep=False):
                     (.066*j,.394,.791+.031*abs(j))],[.058,.046,.002],'ffebce',9)
     for s in (-1,1):
         start=len(verts)
-        ear(s,earcoat,1.816+(.041 if i in (0,3,6,BUTTERNUT) or black else 0),bib,i==SUSHI or black or tabby,black or tabby)
+        ear(s,earcoat,1.816+(.041 if i in (0,BUTTERNUT) or black else 0),bib,i==SUSHI or black or tabby,black or tabby)
         if black:
             cheek_ruff(s,bib)
             bramble_tufts(s,bib)
@@ -736,7 +864,7 @@ def face(i,cat,weights,asleep=False):
             stroke([(s*.145,.483,z),(s*.283,.496,z+.027*(j-1)),(s*.472,.46,z+.073*(j-1)),
                     (s*(.674-.046*abs(j-1)),.406,z-.022+.101*(j-1))],
                    [.0048,.0056,.0041,.0007],mat('b0a7a4' if black else 'ffe4bc',9),5)
-    for j in range(0 if i==SUSHI or black or tabby else 2 if i in (0,1,2,4,6) else 1):
+    for j in range(0 if i==SUSHI or black or tabby else 2):
         stroke([(-.115+j*.069,-.017,1.496),(-.048+j*.094,.013,1.566),
                 (.037+j*.071,.023,1.618),(.091+j*.092,.037,1.663-.034*j)],
                [.10,.09,.041,.001],coat,9)
@@ -838,6 +966,30 @@ def oregano_stitches():
     gem(.064,.298,.506,.022,.009,.038,mat('e5e99f',11),12,6,(0,.29,0))
 
 
+def copycats_knit(i):
+    # A dark double stripe, polka dots, or a pair of braided cables.
+    if i==PIPPIN:
+        for z,w,d in [(.32,.381,.306),(.47,.366,.294)]:
+            lathe(0,0,z,[(w+.002,d+.001,-.023),(w,d,0),(w-.002,d-.002,.023)],
+                  mat('185443',11),48)
+    elif i==FRISKY:
+        for row,z in enumerate((.313,.425,.537)):
+            for j in range(12):
+                a=tau*(j+.5*(row%2))/12
+                gem((.376-.014*row)*cos(a),(.302-.009*row)*sin(a),z,
+                    .013,.039,.039,mat('fff5c4',9),9,6,(0,0,a))
+    else:
+        for s in (-1,1):
+            for strand in (-1,1):
+                path=[]
+                for j in range(25):
+                    t=j/24
+                    x=s*(.158+.033*strand*sin(4*pi*t))
+                    y=(.302-.023*t)*sqrt(1-(x/.36)**2)+.01+.011*strand*cos(4*pi*t)
+                    path.append((x,y,.265+.31*t))
+                stroke(path,[.015]*25,mat('871643',11),7)
+
+
 def sweater(cat,i):
     start=len(verts)
     knit=mat(cat['sweater'],1)
@@ -876,6 +1028,10 @@ def sweater(cat,i):
         for j in range(start,len(verts)):
             x,y,z=verts[j]
             verts[j]=(x*1.106,y*1.074,z)
+        bell()
+        return
+    if i in COPYCATS:
+        copycats_knit(i)
         bell()
         return
     for s in (-1,1):
@@ -1014,7 +1170,7 @@ def make_cats(cats):
         drop=cat.get('drop',0)
         knit=mat(cat['sweater'],1)
         if i==SNICKERS: knit=cat['fur']  # Bare black forelegs with blue cuffs.
-        toe=cat['point'] if i in (1,SUSHI,SNICKERS) else 'fff0d1' if i in (3,7) else cat['fur']
+        toe=cat['point'] if i in (1,SUSHI,SNICKERS,PIPPIN) else cat['fur']
         for s in (-1,1):
             if i==MOCHI: toe=cat['point'] if s<0 else cat['peach']
             if i==BUTTERNUT: toe='c68c54' if s<0 else cat['point']

@@ -1,6 +1,6 @@
 // Run with npm run playtest -- [rotations] [players] [beginners]. Offline only.
-// A rotation gives each seat one turn as ghost on each map. Even-numbered
-// rotations (starting at zero) watch the TV together. The rest use phone views.
+// A rotation gives each seat one turn as ghost on each map. Everyone uses
+// TV sightings. Rotate how far experienced keepers will travel to help.
 import assert from 'node:assert/strict'
 import {
   clear,
@@ -88,7 +88,7 @@ function navigator(board) {
   return steer
 }
 
-function keeper(bot, k, team, station, glimpse, board, now) {
+function keeper(bot, k, team, station, glimpse, board, now, drop) {
   const { skilled, rand } = bot
   if (k.down) return { meow: !k.meow }
   if (k.caught) return idle
@@ -103,20 +103,24 @@ function keeper(bot, k, team, station, glimpse, board, now) {
   )
   const help =
     friend && distance(k, friend) < (skilled && bot.coordinated ? 15 : 8) && (skilled || bot.helpful)
-  const recharge = k.battery < (skilled ? 7 : 2) && (skilled || bot.charges)
+  const recharge = !k.gold && k.battery < (skilled ? 7 : 2) && (skilled || bot.charges)
   const urgent = seen && distance(k, seen) < (skilled ? 6 : 3.4)
   if (!bot.goal || distance(k, bot.goal) < 1.6 || now > bot.change) {
     bot.goal = bot.places[Math.floor(rand() * bot.places.length)]
     bot.change = now + 6 + rand() * 6
   }
-  const goal = urgent ? seen : help ? friend : recharge ? station : seen && skilled ? seen : bot.goal
+  const goal = urgent
+    ? seen
+    : drop || (help ? friend : recharge ? station : seen && skilled ? seen : bot.goal)
   const d = distance(k, goal)
   const walk = angle(k, navigator(board)(k, goal))
   const facing = angle(k, goal)
   const focused = skilled && d > 3 && d < 4.7 && k.battery > 3
   const helping = goal === friend || goal === seen
   const hold = helping && d < (k.battery < 4 ? 1.65 : focused ? 4.35 : 2.9) && ray(k, facing, d, board) >= d
-  const speed = hold || (goal === station && d < 0.85) ? 0 : skilled ? 1 : 0.72
+  // Keep the lantern trained on a sighting while backing up.
+  const retreat = skilled && goal === seen && d < 2.5 && !focused
+  const speed = retreat ? -1 : hold || (goal === station && d < 0.85) ? 0 : skilled ? 1 : 0.72
   // Feel the proximity warning, but never aim at an invisible position.
   const aim = helping
     ? facing + (rand() - 0.5) * (skilled ? 0.26 : 1.12)
@@ -129,6 +133,7 @@ function keeper(bot, k, team, station, glimpse, board, now) {
     u: Math.cos(aim),
     v: Math.sin(aim),
     focus: helping && focused,
+    lock: retreat,
   }
 }
 
@@ -142,9 +147,8 @@ function ghost(bot, r, board) {
   const victim = targets.sort((a, b) => score(a) - score(b))[0] ?? nearest(g, r.keepers)
   const d = distance(g, victim)
   const ready = pounceTarget(r)
-  const blackout = !r.blackout && !r.escape && d < (skilled ? 3 : 4) && (skilled || rand() < 0.19)
-  const flee =
-    !blackout && (((r.lit || r.escape) && (skilled || rand() < 0.4)) || (skilled && r.pounce && d < 3.8))
+  const blackout = !r.blackout && d < (skilled ? 3 : 4) && (skilled || rand() < 0.19)
+  const flee = !blackout && ((r.lit && (skilled || rand() < 0.4)) || (skilled && r.pounce && d < 3.8))
   const turn = angle(g, navigator(board)(g, victim))
   const heading = flee
     ? angle(victim, g) + (rand() - 0.5) * 1.4
@@ -199,6 +203,8 @@ function match(venue, rotation, volunteer) {
     style: rotation % 2 === 0 ? 'together' : 'split',
     short: 0,
     contacts: 0,
+    goldUses: 0,
+    goldWakes: 0,
     ghost: bots[volunteer].skilled ? 'gamer' : 'beginner',
     saves: 0,
     wakes: 0,
@@ -223,7 +229,11 @@ function match(venue, rotation, volunteer) {
     if (kind === 'blackout') blackout = now + 3
     if (kind === 'save') stats.saves++
     if (kind === 'charge') stats.charges++
-    if (kind === 'revive') stats.wakes++
+    if (kind === 'gold') stats.goldUses++
+    if (kind === 'revive') {
+      stats.wakes++
+      if (r.keepers.some((k) => k.gold)) stats.goldWakes++
+    }
     if (kind === 'pounce' || kind === 'beam') stats.first ||= now
     if (kind === 'bell' && now < blackout) stats.blackoutBells++
   }
@@ -234,16 +244,14 @@ function match(venue, rotation, volunteer) {
       const bot = bots[actor.id]
       if (frame >= bot.next) {
         const glimpse =
-          !isGhost && reveal(r, bot.coordinated ? -1 : actor.id) > (bot.skilled ? 0.05 : 0.15)
-            ? { x: r.ghost.x, y: r.ghost.y }
-            : null
+          !isGhost && reveal(r, -1) > (bot.skilled ? 0.05 : 0.15) ? { x: r.ghost.x, y: r.ghost.y } : null
         const station = nearest(
           actor,
           r.active.map((i) => hall.cells[i]),
         )
         const action = isGhost
           ? ghost(bot, r, board)
-          : keeper(bot, actor, r.keepers, station, glimpse, board, now)
+          : keeper(bot, actor, r.keepers, station, glimpse, board, now, r.drop)
         bot.pending = command(action)
         bot.at = frame + bot.delay
         bot.next =
@@ -294,7 +302,8 @@ function match(venue, rotation, volunteer) {
     ...stats,
     bells: r.bells,
     seconds: frame / fps,
-    hearts: r.hearts,
+    hp: r.hp,
+    goldDrops: Number(r.goldOffered),
     win: r.win,
     timeout: !r.time,
     participants: r.keepers.filter((k) => bots[k.id].hit).length,
@@ -317,7 +326,10 @@ function report(rows) {
     seconds: mean('seconds'),
     first: mean('first'),
     bells: mean('bells'),
-    hearts: mean('hearts'),
+    hp: mean('hp'),
+    goldDrops: total(rows, 'goldDrops'),
+    goldUses: total(rows, 'goldUses'),
+    goldWakes: total(rows, 'goldWakes'),
     hitters: mean('participants'),
     saves: mean('saves'),
     wakes: mean('wakes'),
@@ -354,7 +366,7 @@ for (const ghost of ['beginner', 'gamer']) {
 }
 for (const style of ['together', 'split']) {
   const rows = results.filter((r) => r.style === style)
-  if (rows.length) groups[style === 'together' ? 'Shared TV' : 'Phones only'] = report(rows)
+  if (rows.length) groups[style === 'together' ? 'Long rescues' : 'Nearby rescues'] = report(rows)
 }
 for (const map of [players >= 5 ? 'grand' : 'gallery', 'waves']) {
   for (const ghost of ['beginner', 'gamer']) {
@@ -373,5 +385,31 @@ console.log(
 )
 console.table(groups, ['sleep90', 'sleepOver20', 'lostCharges', 'miss', 'dim'])
 console.log('Other match averages and shares across all games')
-const { dawn, first, hearts, glancingHits, darkBells, beginnerVictims, repeat, charges } = groups.All
-console.table([{ dawn, first, hearts, glancingHits, darkBells, beginnerVictims, repeat, charges }])
+const {
+  dawn,
+  first,
+  hp,
+  goldDrops,
+  goldUses,
+  goldWakes,
+  glancingHits,
+  darkBells,
+  beginnerVictims,
+  repeat,
+  charges,
+} = groups.All
+console.table([
+  {
+    dawn,
+    first,
+    hp,
+    goldDrops,
+    goldUses,
+    goldWakes,
+    glancingHits,
+    darkBells,
+    beginnerVictims,
+    repeat,
+    charges,
+  },
+])

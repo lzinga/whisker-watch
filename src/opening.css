@@ -22,9 +22,9 @@
   object-fit: contain;
   aspect-ratio: 1;
 }
-@media (orientation: landscape) and (max-height: 530px) {
+@media (max-height: 530px), (max-width: 530px) {
   #playbill {
-    width: min(90vw, 38em);
+    width: min(90vmax, 38em);
     display: grid;
     grid-template-columns: 29% 1fr;
     align-items: center;
@@ -55,7 +55,7 @@
 .presenting #draw {
   z-index: 2;
   padding: 0;
-  --unit: min(1vh, 0.65vw);
+  --unit: min(1vmin, 0.65vmax);
 }
 .presenting #playbill {
   display: block;
@@ -111,15 +111,16 @@
 .presenting #playbill #advice {
   bottom: calc(50% - 43 * var(--unit));
   width: 90%;
-  font-size: 1.04em;
+  font-size: 1.14em;
   font-weight: 900;
   color: #fff3df;
 }
 .presenting #skipIntro {
   position: absolute;
-  right: 3vw;
-  top: 4vh;
-  font-size: 0.68em;
+  right: 3vmax;
+  top: 2vmin;
+  font-size: 0.65em;
+  min-height: min(44px, 9vmin);
   margin: 0;
 }
 @media (prefers-reduced-motion: no-preference) {

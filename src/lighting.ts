@@ -2,7 +2,17 @@ import { castShadows } from './shadows.ts'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { groundPath } from './contours.ts'
 import { layouts, terrain, type Layout, type Terrain } from './layout.ts'
-import { ray, lens, lampOn, lampPower, type Actor, type Round, type Point } from './game.ts'
+import {
+  ray,
+  lens,
+  goldAngle,
+  goldFocusAngle,
+  lampOn,
+  lampPower,
+  type Actor,
+  type Round,
+  type Point,
+} from './game.ts'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import type { Scene } from '@babylonjs/core/scene'
 
@@ -90,9 +100,12 @@ export class Lighting {
   light: DynamicTexture
   wide = falloff(0.54)
   focused = falloff(0.27)
+  private golden?: HTMLCanvasElement
+  private goldenFocus?: HTMLCanvasElement
   last = -100
   private lensMode = 0
   private localAim = 0
+  private tvAim = new Map<number, { angle: number; focus: boolean; gold: boolean }>()
   private fullSight = false
   plan?: Layout
   lanterns: ReturnType<typeof lampsFor> = []
@@ -225,7 +238,23 @@ export class Lighting {
     const aim = mode ? self!.a : 0
     const fullSight = me === r.ghostId || !!r.result
     const elapsed = now - this.last
+    // The TV has no local actor. Track every keeper's direction and lens,
+    // so an aim change is painted with the same frame as the hit.
+    let changed = false
+    if (me === -1) {
+      for (const k of r.keepers) {
+        if (!lampOn(k)) {
+          if (this.tvAim.delete(k.id)) changed = true
+          continue
+        }
+        const previous = this.tvAim.get(k.id)
+        if (previous?.angle === k.a && previous.focus === k.focus && previous.gold === !!k.gold) continue
+        this.tvAim.set(k.id, { angle: k.a, focus: k.focus, gold: !!k.gold })
+        changed = true
+      }
+    }
     if (
+      !changed &&
       elapsed < 32 &&
       fullSight === this.fullSight &&
       mode === this.lensMode &&
@@ -294,7 +323,18 @@ export class Lighting {
           source.x,
           source.y,
         )
-        c.drawImage(k.focus ? this.focused : this.wide, 0, -range, range, 2 * range)
+        const cone = k.gold
+          ? k.focus
+            ? (this.goldenFocus ??= falloff(goldFocusAngle))
+            : (this.golden ??= falloff(goldAngle))
+          : k.focus
+            ? this.focused
+            : this.wide
+        c.drawImage(cone, 0, -range, range, 2 * range)
+        if (k.gold) {
+          c.globalAlpha = 0.68
+          c.drawImage(cone, 0, -range, range, 2 * range)
+        }
       }
       c.restore()
     }

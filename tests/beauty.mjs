@@ -131,7 +131,8 @@ try {
       stdin: {
         contents: `
  import {Museum} from './src/scene.ts'
- import {createRound} from './src/game.ts'
+ import {createRound,tick} from './src/game.ts'
+ window.step=r=>tick(r,new Map(),1/60,()=>{})
  window.scene=new Museum(document.querySelector('#world'),document.querySelector('#effects'))
  window.round=(count,venue)=>createRound(Array.from({length:count},(_,id)=>({id,cat:id,volunteer:id===0,online:true})),()=>0,venue)
  `,
@@ -144,9 +145,13 @@ try {
     })
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.goto(url)
+    const css = await page.locator('link[rel=stylesheet]').first().getAttribute('href')
     await page.setContent(
-      '<link rel="icon" href="./moon.svg"><style>body{margin:0;background:#0c122c}canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh}</style><canvas id="world"></canvas><canvas id="effects"></canvas>',
+      '<link rel="stylesheet" href="' +
+        css +
+        '"><link rel="icon" href="./moon.svg"><style>body{margin:0;background:#0c122c}canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh}</style><canvas id="world"></canvas><canvas id="effects"></canvas>',
     )
+    await page.evaluate(() => document.fonts.load('900 18px Nunito').then(() => {}))
     await page.addScriptTag({ content: script.outputFiles[0].text })
     await page.evaluate(() => window.scene.init())
     for (const [serial, name] of ['museum-night', 'grand-night', 'park-night'].entries()) {
@@ -160,6 +165,30 @@ try {
         m.draw(r, -1, false, serial + 1, 14836)
       }, serial)
       await shot(name)
+      if (serial === 0) {
+        await page.evaluate(() => {
+          const r = (window.last = window.round(4, 'museum'))
+          Object.assign(r.keepers[0], { x: 13.25, y: 12.2, a: 0.04, cat: 5 })
+          Object.assign(r.keepers[1], { x: 19, y: 12.4, down: true, wake: 10, cat: 8 })
+          Object.assign(r.keepers[2], { x: 7, y: 8.45, down: true, wake: 7, cat: 12 })
+          Object.assign(r.ghost, { x: 12, y: 11.6 })
+          r.hp = 62
+          window.step(r)
+          if (!r.drop || r.keepers[0].fear !== 5 || r.lit)
+            throw Error('Expected a lantern and a hidden pursuer')
+          window.scene.draw(r, -1, false, 1, 14872)
+        })
+        await shot('last-keeper')
+        await page.evaluate(() => {
+          const r = window.last
+          Object.assign(r.keepers[0], r.drop)
+          Object.assign(r.ghost, { x: 18.05, y: 11.3 })
+          window.step(r)
+          if (!r.keepers[0].gold || !r.lit || r.hp >= 62) throw Error('Golden beam missed')
+          window.scene.draw(r, -1, false, 1, 14908)
+        })
+        await shot('golden-lantern')
+      }
       if (serial === 2) {
         await page.evaluate(async () => {
           const r = window.round(7, 'waves')

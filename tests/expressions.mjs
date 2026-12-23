@@ -95,7 +95,7 @@ try {
       }
     }
   })
-  for (const name of ['Plum', 'Mittens', 'Oregano', 'Mochi', 'Snickers']) {
+  for (const name of ['Plum', 'Mittens', 'Oregano', 'Mochi', 'Snickers', 'Lucky', 'Frisky', 'Pippin']) {
     await page.evaluate((name) => {
       document.querySelectorAll('figure').forEach((el) => el.remove())
       const i = window.game.cats.findIndex((c) => c.name === name)

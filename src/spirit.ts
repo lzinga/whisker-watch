@@ -67,7 +67,6 @@ export class SpiritMotion {
     this.lit = r.lit
     if (r.victim >= 0) danger = 0
     else if (r.lit) danger = 1
-    else if (r.escape) danger = Math.max(danger, 0.7)
     const blend = (speed: number) => (still ? 1 : 1 - Math.exp(-dt * speed))
     const moving = g.walking && r.victim < 0
     const peek = moving ? (still ? 0 : Math.max(0, Math.cos(t * 2.42)) ** 9) : 1

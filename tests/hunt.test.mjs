@@ -13,6 +13,12 @@ import {
   ray,
   sees,
   beamStrength,
+  ghostHealth,
+  lightSeconds,
+  lens,
+  GOLD_TIME,
+  distance,
+  sprinting,
   rescueTarget,
   view,
   tick,
@@ -67,7 +73,28 @@ test('cat claims are exclusive and do not change the seat or volunteer flag', ()
   assert.equal(chooseCat(s, 0, cats.length), false)
   for (let i = 0; i < 5; i++) assert.equal(createRound(s).ghostId, 0)
 })
-for (const name of ['Marley', 'Mochi', 'Sushi', 'Bramble', 'Butternut', 'Mittens', 'Oregano', 'Snickers'])
+const family = [
+  'Plum',
+  'Bluebell',
+  'Marley',
+  'Pippin',
+  'Lucky',
+  'Mochi',
+  'Snickers',
+  'Frisky',
+  'Sushi',
+  'Bramble',
+  'Butternut',
+  'Mittens',
+  'Oregano',
+]
+test('the picker has exactly the family cats in multiplayer order', () => {
+  assert.deepEqual(
+    cats.map((cat) => cat.name),
+    family,
+  )
+})
+for (const name of family)
   test(name + ' can be a keeper or volunteer in a full room without sharing a cat', () => {
     const s = seats(8)
     const cat = cats.findIndex((c) => c.name === name)
@@ -177,6 +204,153 @@ test('light blocks a pounce and only the grabbed keeper sees the unlit attack', 
   assert.equal(view(r, friend.id).ghost.x, -100)
   assert.equal(view(r, -1).ghost.x, -100)
 })
+test('a lit ghost gains speed without losing steering, takes damage and vanishes out of the beam', () => {
+  const r = round()
+  const k = r.keepers[0]
+  place(k, { x: 2, y: 2 })
+  place(r.ghost, { x: 3, y: 2 })
+  assert.equal(ghostHealth(r), 100)
+  run(r, 1 / 60)
+  run(r, 0.25, { 0: { x: 1, pounce: true } })
+  assert.equal(r.victim, -1)
+  assert.ok(Math.abs(r.ghost.x - 3 - 4.45 * 0.25) < 0.001)
+  const health = ghostHealth(r)
+  assert.ok(health < 100 && view(r, -1).ghost.x > 0)
+  run(r, 1 / 60, { 1: { u: -1 } })
+  assert.equal(view(r, -1).ghost.x, -100)
+  const x = r.ghost.x
+  run(r, 0.25, { 0: { x: 1 } })
+  assert.ok(Math.abs(r.ghost.x - x - 3.27 * 0.25) < 0.001)
+  assert.equal(ghostHealth(r), health)
+})
+test('only retreating in the open triggers a short keeper sprint with a cooldown', () => {
+  const r = round()
+  const k = r.keepers[0]
+  place(k, { x: 12.41, y: 10 })
+  place(r.ghost, { x: 10.99, y: 10 })
+  run(r, 1 / 60, { 1: { x: 1 } })
+  assert.equal(k.sprint, 0)
+  place(k, { x: 4, y: 2 })
+  place(r.ghost, { x: 2, y: 2 })
+  run(r, 1 / 60, { 1: { x: -1 } })
+  run(r, 1 / 60, { 1: { x: 1, focus: true } })
+  assert.equal(k.sprint, 0)
+  const x = k.x
+  run(r, 0.25, { 1: { x: 1 } })
+  assert.ok(sprinting(k))
+  assert.ok(Math.abs(k.x - x - 4.25 * 0.25) < 0.001)
+  run(r, 0.5)
+  run(r, 1 / 60, { 1: { x: 1 } })
+  assert.ok(!sprinting(k) && k.sprint > 0)
+  run(r, 4)
+  run(r, 1 / 60, { 1: { x: 1 } })
+  assert.ok(sprinting(k))
+})
+test('fixed aim permits a retreat and a sweep, then unlocks back to movement', () => {
+  const r = round()
+  const k = r.keepers[0]
+  place(k, { x: 4, y: 2 })
+  place(r.ghost, { x: 5.8, y: 2 })
+  run(r, 0.15, { 1: { x: -1, lock: true } })
+  assert.ok(k.x < 4 && k.lock && r.lit && sprinting(k))
+  assert.equal(k.a, 0)
+  run(r, 0.1, { 1: { x: -1, lock: true, v: 1 } })
+  run(r, 0.1, { 1: { x: -1, lock: true } })
+  assert.equal(k.a, Math.PI / 2)
+  assert.ok(!r.lit)
+  run(r, 0.1, { 1: { x: -1 } })
+  assert.equal(k.a, Math.PI)
+  assert.ok(!k.lock)
+})
+test('the most urgent warning uses actual pounce reach and clear sight', () => {
+  const r = round()
+  const k = r.keepers[0]
+  place(k, { x: 2, y: 2 })
+  for (const [gap, fear] of [
+    [5.1, 0],
+    [4, 1],
+    [3, 2],
+    [2, 3],
+    [1.7, 4],
+    [POUNCE, 5],
+  ]) {
+    place(r.ghost, { x: 2 + gap, y: 2 })
+    run(r, 1 / 60)
+    assert.equal(k.fear, fear)
+  }
+  place(k, { x: 12.41, y: 10 })
+  place(r.ghost, { x: 10.99, y: 10 })
+  run(r, 1 / 60)
+  assert.equal(k.fear, 4)
+})
+test('the last cat can collect a reachable Golden Lantern only once and rescue in 1.5 seconds', () => {
+  const r = round(3),
+    [k, friend] = r.keepers
+  place(r.ghost, { x: 19, y: 2 })
+  place(k, { x: 2, y: 2 })
+  place(friend, { x: 11, y: 2 })
+  friend.down = true
+  k.battery = 0
+  run(r, 1 / 60)
+  assert.ok(r.drop && r.goldOffered && r.lastStand)
+  assert.ok(clear(r.drop.x, r.drop.y) && distance(k, r.drop) <= 2.5)
+  place(k, r.drop)
+  const events = run(r, 1 / 60)
+  assert.equal(events.filter((e) => e.kind === 'gold').length, 1)
+  assert.equal(r.drop, null)
+  assert.equal(k.gold, GOLD_TIME)
+  assert.ok(lens(k)[1] > 0.54 && lens(k)[0] > 3.4)
+  place(friend, { x: k.x + 2, y: k.y })
+  run(r, 1.45, { 1: { focus: true } })
+  assert.ok(friend.down && k.focus && !k.battery)
+  run(r, 0.05)
+  assert.ok(!friend.down && !r.lastStand && k.gold)
+  friend.down = true
+  place(friend, { x: 13, y: 2 })
+  run(r, 6.5)
+  assert.equal(k.gold, 0)
+  assert.equal(r.drop, null)
+  assert.ok(r.lastStand && !k.battery && lens(k)[0] < 3)
+})
+test('Golden Lantern preserves oil and adds 50 percent damage, Blackout still works', () => {
+  const r = round(3),
+    [k, f] = r.keepers
+  place(k, { x: 3, y: 2 })
+  place(r.ghost, { x: 4, y: 2 })
+  place(f, { x: 12, y: 2 })
+  run(r, 0.25)
+  const loss = 100 - r.hp
+  const oil = k.battery
+  k.gold = 8
+  run(r, 0.25)
+  assert.ok(Math.abs(100 - r.hp - loss * 2.5) < 1e-6)
+  assert.equal(k.battery, oil)
+  run(r, 1 / 60, { 0: { blackout: true } })
+  assert.ok(!r.lit && k.out && k.gold)
+})
+test('a drop avoids the oil ring on the direct route to a rescue', () => {
+  const r = round(3)
+  const [k, f] = r.keepers
+  place(k, { x: 13.6, y: 8.2 })
+  place(f, { x: 18.5, y: 12.1 })
+  f.down = true
+  run(r, 1 / 60)
+  assert.ok(r.drop && r.active.every((i) => distance(r.drop, stations[i]) > 2))
+})
+test('a revival removes an unclaimed lantern and a duel never spawns one', () => {
+  const r = round(3),
+    [k, f] = r.keepers
+  f.down = true
+  run(r, 1 / 60)
+  assert.ok(r.drop)
+  f.down = false
+  run(r, 1 / 60)
+  assert.equal(r.drop, null)
+  assert.equal(k.gold, 0)
+  const duel = round()
+  run(duel, 1)
+  assert.ok(!duel.drop && !duel.goldOffered)
+})
 test('practice follows the same range, light and hold rules and resumes after waking', () => {
   const practice = new Practice(0, 'gallery')
   const r = practice.state.round
@@ -246,40 +420,39 @@ test('knocking out all keepers wins even below the bell goal', () => {
   assert.match(r.result, /asleep/)
   assert.equal(r.win, false)
 })
-test('speed, lives, exposure, pounce and clock scale by lobby size', () => {
-  for (const [players, max, hold, time] of [
-    [2, 2, 2.5, 120],
-    [3, 3, 2, 180],
-    [4, 3, 1.8, 180],
-    [5, 5, 1.6, 180],
-    [6, 5, 1.4, 240],
-    [7, 7, 1.4, 240],
-    [8, 8, 1.4, 240],
+test('every lobby size starts at 100 HP and retains its pounce and clock rules', () => {
+  for (const [players, hold, time] of [
+    [2, 2.5, 120],
+    [3, 2, 180],
+    [4, 1.8, 180],
+    [5, 1.6, 180],
+    [6, 1.4, 240],
+    [7, 1.4, 240],
+    [8, 1.4, 240],
   ]) {
     const r = round(players)
-    assert.deepEqual([r.hearts, r.goal, r.hold, r.time], [max, players, hold, time])
+    assert.deepEqual([r.hp, r.goal, r.hold, r.time], [100, players, hold, time])
     place(r.ghost, { x: 1, y: 2 })
     place(r.keepers[0], { x: 1, y: 3 })
     run(r, 0.3, { 0: { x: 1 }, 1: { x: 1 } })
     assert.ok(r.ghost.x > r.keepers[0].x)
   }
 })
-test('extra beams are capped, shield blocks chain hits and losing a heart refreshes Dash', () => {
+test('damage never pauses at HP milestones, never resets Dash and caps the team bonus', () => {
   const r = round(8)
   for (const p of r.keepers) place(p, { x: 1.4, y: 2 })
   place(r.ghost, { x: 1.4, y: 2 })
+  r.hp = 76
   r.dash = 5
-  run(r, 1)
-  assert.equal(r.hearts, 8)
-  assert.ok(Math.abs(r.exposure - 1.4) < 0.001)
-  run(r, 0.1)
-  assert.equal(r.hearts, 7)
-  assert.equal(r.dash, 0)
-  assert.ok(r.escape > 2)
-  run(r, 2)
-  assert.equal(r.exposure, 0)
+  const events = run(r, 1)
+  assert.equal(events.filter((e) => e.kind === 'milestone').length, 1)
+  assert.ok(Math.abs(r.hp - (76 - 140 / lightSeconds[8])) < 1e-6)
+  assert.ok(Math.abs(r.dash - 4) < 1e-6)
+  const before = r.hp
+  run(r, 1 / 60)
+  assert.ok(r.hp < before)
   run(r, 24)
-  assert.equal(r.hearts, 0)
+  assert.equal(r.hp, 0)
   assert.ok(r.win)
 })
 test('a glancing hit in a crowd does less damage but still blocks Pounce and breaks a grab', () => {
@@ -295,9 +468,9 @@ test('a glancing hit in a crowd does less damage but still blocks Pounce and bre
     assert.ok(r.lit)
     return r
   }
-  assert.equal(hit(5, 0.53).exposure, hit(5, 0).exposure)
+  assert.equal(hit(5, 0.53).hp, hit(5, 0).hp)
   const r = hit(8, 0.53)
-  assert.ok(r.exposure > 0 && r.exposure < hit(8, 0).exposure)
+  assert.ok(r.hp < 100 && r.hp > hit(8, 0).hp)
   const [k, helper] = r.keepers
   k.dim = true
   run(r, 0.1, { 0: { pounce: true } })
@@ -341,17 +514,16 @@ test('a forgotten teammate wakes after 18 seconds with protection and the ghost 
   assert.ok(!k.down && !k.dim && k.safe > 4.8)
   assert.equal(r.bells, 1)
 })
-test('light battery use, conservation, focus, empty navigation and rotating charging spots', () => {
+test('keeper lanterns stay on, use oil, dim when empty and refill at rotating pumps', () => {
   const r = round(),
     k = r.keepers[0]
   run(r, 1)
   assert.ok(Math.abs(k.battery - 29) < 0.001)
   run(r, 1, { 1: { focus: true } })
   assert.ok(Math.abs(k.battery - 27) < 0.001)
-  run(r, 1 / 60, { 1: { lamp: true } })
-  run(r, 3)
-  assert.ok(Math.abs(k.battery - 27) < 0.001)
-  run(r, 1 / 60, { 1: { lamp: true } })
+  run(r, 3, { 1: { lamp: true } })
+  assert.equal(k.dim, false)
+  assert.ok(Math.abs(k.battery - 24) < 0.001)
   run(r, 14, { 1: { focus: true } })
   assert.equal(k.battery, 0)
   assert.equal(k.focus, false)
@@ -359,7 +531,7 @@ test('light battery use, conservation, focus, empty navigation and rotating char
   assert.ok(dim > 0 && dim < 0.5)
   assert.equal(sees(k, { x: k.x + 2.2, y: k.y }), false)
   run(r, 1 / 60, { 1: { lamp: true } })
-  assert.equal(sees(k, { x: k.x + 1, y: k.y }), false)
+  assert.equal(sees(k, { x: k.x + 1, y: k.y }), true)
   run(r, 1 / 60, { 1: { lamp: true, focus: true } })
   assert.equal(k.focus, false)
   assert.ok(sees(k, { x: k.x + 1, y: k.y }))
@@ -431,6 +603,7 @@ test('the exported Blender mesh includes each part of every cat and the hall', (
     p += 32 + data.readUInt32LE(p + 24) * 13 + data.readUInt32LE(p + 28) * 4
   }
   assert.equal(p, data.length)
+  assert.equal(parts.filter((part) => /^head\d+$/.test(part)).length, cats.length)
   for (let i = 0; i < cats.length; i++)
     for (const part of [
       'sleep' + i,

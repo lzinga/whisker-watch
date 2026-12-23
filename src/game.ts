@@ -5,7 +5,7 @@ import { layouts, terrain, sizeFor, type Terrain, type Venue, type Variant } fro
 export const hall = layouts.gallery
 export type Point = { x: number; y: number }
 export const actions = ['pounce', 'dash', 'blackout', 'lamp', 'meow'] as const
-export type Input = Point & { u: number; v: number; focus: boolean; trick: number } & Record<
+export type Input = Point & { u: number; v: number; focus: boolean; lock: boolean; trick: number } & Record<
     (typeof actions)[number],
     boolean
   >
@@ -17,12 +17,15 @@ export type Actor = Point & {
   a: number
   fear: number
   focus: boolean
+  lock: boolean
+  gold: number
   walking: boolean
   battery: number
   dim: boolean
   out: number
   refill: number
   safe: number
+  sprint: number
   caught: boolean
   down: boolean
   revive: number
@@ -40,11 +43,10 @@ export type Round = {
   duration: number
   flash: number
   nextFlash: number
-  maxHearts: number
-  hearts: number
-  exposure: number
+  hp: number
+  drop: Point | null
+  goldOffered: boolean
   lit: boolean
-  escape: number
   opacity?: number
   bells: number
   goal: number
@@ -73,6 +75,7 @@ export const idle: Input = {
   u: 0,
   v: 0,
   focus: false,
+  lock: false,
   pounce: false,
   dash: false,
   blackout: false,
@@ -81,13 +84,14 @@ export const idle: Input = {
   trick: -1,
 }
 // The TV owns the opening clock. The hunt timer starts after the reveal.
-export const LESSON_SECONDS = 4.25,
-  LESSON_COUNT = 5,
+export const LESSON_SECONDS = 7.5,
+  LESSON_COUNT = 6,
   INTRO_SECONDS = LESSON_COUNT * LESSON_SECONDS,
   DRAW_SECONDS = 7.6,
   REVEAL_SECONDS = 2.5
 export const CAPACITY = 30,
-  HEART = 1.5,
+  GOLD_TIME = 8,
+  GOLD_RADIUS = 0.86,
   REVIVE = 3,
   MAX_NAP = 18,
   POUNCE = 1.52,
@@ -96,7 +100,15 @@ export const CAPACITY = 30,
 export const { cells: stations, targets } = hall
 export function command(v: Partial<Input>): Input {
   const axis = (n = 0) => (Number.isFinite(n) ? Math.min(1, Math.max(-1, n)) : 0)
-  const c = { ...idle, x: axis(v.x), y: axis(v.y), u: axis(v.u), v: axis(v.v), focus: v.focus === true }
+  const c = {
+    ...idle,
+    x: axis(v.x),
+    y: axis(v.y),
+    u: axis(v.u),
+    v: axis(v.v),
+    focus: v.focus === true,
+    lock: v.lock === true,
+  }
   for (const action of actions) c[action] = v[action] === true
   const target = v.trick ?? -1
   if (Number.isInteger(target) && target >= 0 && target < targets.length) c.trick = target
@@ -150,13 +162,16 @@ function newActor({ id, cat, online }: Player): Actor {
     y: 0,
     a: Math.PI,
     focus: false,
+    lock: false,
     walking: false,
     fear: 0,
+    gold: 0,
     battery: CAPACITY,
     dim: false,
     out: 0,
     refill: 0,
     safe: 0,
+    sprint: 0,
     caught: false,
     down: false,
     revive: 0,
@@ -168,10 +183,7 @@ function newActor({ id, cat, online }: Player): Actor {
 }
 export function balance(n: number) {
   // n counts everyone, including the ghost. Bell progress survives rescues.
-  // In a full room, every additional keeper adds another beam AND another bell to steal.
-  const maxHearts = n === 2 || n >= 7 ? n : n < 5 ? 3 : 5
   return {
-    maxHearts,
     hold: n === 2 ? 2.5 : n === 3 ? 2 : n === 4 ? 1.8 : n === 5 ? 1.6 : 1.4,
     goal: n,
     duration: n === 2 ? 120 : n <= 5 ? 180 : 240,
@@ -217,10 +229,10 @@ export function createRound(seats: Player[], random = Math.random, venue: Venue 
     ghost,
     keepers,
     time: settings.duration,
-    hearts: settings.maxHearts,
-    exposure: 0,
+    hp: 100,
+    drop: null,
+    goldOffered: false,
     lit: false,
-    escape: 0,
     flash: 0,
     nextFlash: settings.duration - 9 - random() * 7,
     bells: 0,
@@ -245,7 +257,8 @@ export const gate = (r: Round) =>
   r.effectTime > 0 ? layouts[r.variant].gates[r.effect - layouts[r.variant].exhibits.length] : undefined
 export const lampOn = (k: Actor) => k.online && !k.down && !k.caught && !k.dim && !k.out
 // The last few seconds fade to a usable reserve, even on an empty battery.
-export const lampPower = (k: Actor) => (lampOn(k) ? 0.42 + 0.58 * Math.min(1, k.battery / 4) : 0)
+export const lampPower = (k: Actor) =>
+  !lampOn(k) ? 0 : k.gold ? 1 : 0.42 + 0.58 * Math.min(1, k.battery / 4)
 // Use the starting lineup for damage rules so a disconnect can't change them.
 export const crowded = (r: Round) => r.goal >= 6
 export const isDuel = (r: Round) => r.keepers.filter((k) => k.online).length === 1
@@ -261,9 +274,18 @@ export function rescueTarget(r: Round, self: Actor) {
   // A reserve beam can still wake a nearby friend. Last keepers need a rescue most.
   if (nearest && (self.battery >= 7 || r.lastStand || distance(self, nearest) <= 6)) return nearest
 }
-export const fearAt = (d: number) => [5, 3.8, 2.75, 1.8, 1].filter((n) => d < n).length
+export const fearAt = (d: number) =>
+  d <= POUNCE ? 5 : d < 1.8 ? 4 : d < 2.75 ? 3 : d < 3.8 ? 2 : d < 5 ? 1 : 0
+export const goldAngle = 0.78
+export const goldFocusAngle = 0.42
 export const lens = (p: Actor) =>
-  p.focus && p.battery ? [4.95, 0.27] : [2.1 + 1.3 * Math.min(1, p.battery / 4), 0.54]
+  p.gold
+    ? p.focus
+      ? [5.45, goldFocusAngle]
+      : [4.25, goldAngle]
+    : p.focus && p.battery
+      ? [4.95, 0.27]
+      : [2.1 + 1.3 * Math.min(1, p.battery / 4), 0.54]
 export function clear(x: number, y: number, r = 0.2, board: Terrain = hall) {
   if (board.ground) return !blocker(board.ground, x, y, r)
   if (x < 0.22 + r || x > board.width - 0.22 - r || y < 0.22 + r || y > board.height - 0.22 - r)
@@ -359,12 +381,25 @@ function move(p: Point, x: number, y: number, board: Terrain = hall) {
   if (x && clear(p.x + x, p.y, 0.2, board)) p.x += x
   if (y && clear(p.x, p.y + y, 0.2, board)) p.y += y
 }
-export function walk(p: Actor, c: Input, ghost: boolean, dt: number, board: Terrain = hall) {
+export function ghostHealth(r: Round) {
+  return Math.ceil(r.hp)
+}
+// Full-strength seconds for one ordinary beam, indexed by starting party
+// size. Six players introduces reduced edge damage, hence the small dip.
+// Joins and disconnects never change the damage rate mid-round.
+export const lightSeconds = [0, 0, 2.2, 4.9, 11.5, 16.5, 15.5, 20.5, 28] as const
+// A short head start for a fleeing cat. The cooldown outlasts the burst,
+// so running straight away forever won't outrun a determined ghost.
+const sprintCooldown = 4.5
+export const sprinting = (k: Actor) => k.sprint > sprintCooldown - 0.7 && !k.focus
+export function walk(p: Actor, c: Input, ghost: boolean, dt: number, board: Terrain = hall, lit = false) {
   if (p.caught || p.down) return
-  p.focus = !ghost && c.focus && p.battery > 0 && lampOn(p)
-  const speed = ((ghost ? 3.27 : p.focus ? 1.95 : 2.85) * dt) / Math.max(1, Math.hypot(c.x, c.y))
+  p.focus = !ghost && c.focus && (p.gold > 0 || p.battery > 0) && lampOn(p)
+  p.lock = !ghost && c.lock
+  const pace = ghost ? (lit ? 4.45 : 3.27) : p.focus ? 1.95 : sprinting(p) ? 4.25 : 2.85
+  const speed = (pace * dt) / Math.max(1, Math.hypot(c.x, c.y))
   if (!ghost && (c.u || c.v)) p.a = Math.atan2(c.v, c.u)
-  else if (c.x || c.y) p.a = Math.atan2(c.y, c.x)
+  else if (!p.lock && (c.x || c.y)) p.a = Math.atan2(c.y, c.x)
   p.walking = !!(c.x || c.y)
   move(p, c.x * speed, c.y * speed, board)
 }
@@ -414,7 +449,7 @@ function release(r: Round) {
   r.pounce = 3
 }
 export function pounceTarget(r: Round) {
-  if (r.lit || r.escape || r.pounce || r.dashLeft || r.victim !== -1) return
+  if (r.lit || r.pounce || r.dashLeft || r.victim !== -1) return
   return r.keepers
     .filter(
       (k) =>
@@ -449,16 +484,7 @@ function disturb(r: Round, index: number, emit: Emit) {
 const cool = (v: number, dt: number) => (v <= dt + 1e-8 ? 0 : v - dt)
 function environment(r: Round, cmd: Input, dt: number, emit: Emit) {
   const { exhibits, targets } = layouts[r.variant]
-  for (const key of [
-    'flash',
-    'dark',
-    'effectTime',
-    'trick',
-    'escape',
-    'blackout',
-    'pounce',
-    'dash',
-  ] as const)
+  for (const key of ['flash', 'dark', 'effectTime', 'trick', 'blackout', 'pounce', 'dash'] as const)
     r[key] = cool(r[key], dt)
   if (!r.effectTime) r.effect = -1
   if (r.time <= r.nextFlash) {
@@ -526,7 +552,7 @@ export function sleepStep(k: Actor, c: Input, dt: number, emit: Emit, board: Ter
 
 export const lampRate = (k: Actor) => (k.focus ? 2 : 1)
 export function drainLamp(k: Actor, dt: number, emit: Emit) {
-  if (!lampOn(k) || !k.battery) return
+  if (!lampOn(k) || !k.battery || k.gold) return
   const old = k.battery
   k.battery = cool(old, dt * lampRate(k))
   if (old > 6 && k.battery <= 6) emit({ kind: 'low', only: [k.id] })
@@ -567,6 +593,7 @@ export function tryPounce(r: Round, emit: Emit) {
   const g = r.ghost
   r.victim = k.id
   k.caught = true
+  k.lock = false
   k.walking = g.walking = false
   k.focus = false
   k.refill = 0
@@ -585,6 +612,7 @@ export function grasp(r: Round, k: Actor, dt: number, emit: Emit) {
   if (r.grab + 1e-7 < r.hold) return
   release(r)
   k.down = true
+  k.gold = 0
   k.fear = 0
   k.focus = false
   k.refill = 0
@@ -626,10 +654,39 @@ function moveGhost(r: Round, cmd: Input, dt: number, board: Terrain, emit: Emit)
     // A gate can close after takeoff. Resolve it on landing, never mid-flight.
     const door = gate(r)
     if (!r.dashLeft && door) clearGate(g, door)
-  } else if (r.victim === -1) walk(g, cmd, true, dt, board)
+  } else if (r.victim === -1) walk(g, cmd, true, dt, board, r.lit)
+}
+
+// Look for a short walk from the survivor toward a rescue. Check the whole
+// path with a cat's collision radius, including park fences and closed gates.
+function goldenSpot(r: Round, survivor: Actor, team: Actor[], board: Terrain): Point {
+  const pumps = r.active.map((i) => layouts[r.variant].cells[i])
+  let fallback: Point | undefined
+  const friend = team.filter((k) => k.down).sort((a, b) => distance(a, survivor) - distance(b, survivor))[0]
+  const heading = Math.atan2(friend.y - survivor.y, friend.x - survivor.x)
+  for (const steps of [16, 10]) {
+    for (let i = 0; i < 16; i++) {
+      const a = heading + ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 8
+      const dx = Math.cos(a) * 0.15,
+        dy = Math.sin(a) * 0.15
+      let j = 1
+      while (j <= steps && clear(survivor.x + dx * j, survivor.y + dy * j, 0.21, board)) j++
+      if (j <= steps) continue
+      const point = { x: survivor.x + dx * steps, y: survivor.y + dy * steps }
+      // Keep the gold pickup separate from ordinary oil rings and sleeping cats.
+      fallback ??= point
+      if (
+        pumps.every((p) => distance(point, p) > 2) &&
+        team.every((p) => !p.down || distance(point, p) > 1.35)
+      )
+        return point
+    }
+  }
+  return fallback ?? { x: survivor.x, y: survivor.y }
 }
 
 function finish(r: Round, win: boolean, why: string, emit: Emit) {
+  r.drop = null
   r.win = win
   r.result = why
   emit({ kind: win ? 'keepersWin' : 'ghostWins' })
@@ -645,8 +702,10 @@ export function tick(r: Round, inputs: Map<number, Input>, dt: number, emit: Emi
     r.nextFlash = Math.min(r.time, Math.max(r.nextFlash, 24))
     emit({ kind: 'finale' })
   }
+  for (const k of r.keepers) k.gold = cool(k.gold, dt)
   for (const k of team) {
     k.safe = cool(k.safe, dt)
+    k.sprint = cool(k.sprint, dt)
     k.out = cool(k.out, dt)
   }
   environment(r, cmd, dt, emit)
@@ -656,6 +715,8 @@ export function tick(r: Round, inputs: Map<number, Input>, dt: number, emit: Emi
   if (r.victim !== -1 && !team.some((k) => k.id === r.victim)) release(r)
   carryKeepers(r, before, r.time, board)
   moveGhost(r, cmd, dt, board, emit)
+  const awake = r.drop && team.filter((k) => !k.down)
+  if (awake && awake.length !== 1) r.drop = null
   for (const k of team) {
     const c = inputs.get(k.id) ?? idle
     if (k.down) {
@@ -664,8 +725,26 @@ export function tick(r: Round, inputs: Map<number, Input>, dt: number, emit: Emi
       continue
     }
     if (!k.caught) {
-      if (c.lamp) k.dim = !k.dim
+      const d = distance(k, g)
+      // Only actual pursuit triggers a sprint. Rattles and a ghost behind
+      // a wall must not turn the controller into a direction finder.
+      if (
+        !k.sprint &&
+        !c.focus &&
+        d < 3.5 &&
+        (k.x - g.x) * c.x + (k.y - g.y) * c.y > 0.42 * d &&
+        ray(k, Math.atan2(g.y - k.y, g.x - k.x), d, board) >= d
+      )
+        k.sprint = sprintCooldown
       walk(k, c, false, dt, board)
+      if (r.drop) {
+        const gap = distance(k, r.drop)
+        if (gap <= GOLD_RADIUS && ray(k, Math.atan2(r.drop.y - k.y, r.drop.x - k.x), gap, board) >= gap) {
+          k.gold = GOLD_TIME
+          r.drop = null
+          emit({ kind: 'gold' })
+        }
+      }
       drainLamp(k, dt, emit)
     }
     const d = distance(k, g)
@@ -677,16 +756,20 @@ export function tick(r: Round, inputs: Map<number, Input>, dt: number, emit: Emi
         ? nearby(hall.ground.islands[r.effect], k.x, k.y, 2.7)
         : distance(k, exhibits[r.effect]) < 4.5
     }
-    k.fear = Math.max(fake ? 3 : 0, fearAt(d))
+    const near = fearAt(d)
+    const blocked = near === 5 && ray(k, Math.atan2(g.y - k.y, g.x - k.x), d, board) < d
+    k.fear = Math.max(fake ? 3 : 0, blocked ? 4 : near)
   }
   // Sample the whole party after movement so seat order cannot change who gets the pulse.
   for (const k of team) if (!k.down) refill(r, k, dt, emit)
   let beams = 0,
+    golden = false,
     strongest = 0
   for (const k of team) {
     const strength = beamStrength(k, g, board)
     if (strength > 0) {
       beams++
+      if (k.gold) golden = true
       strongest = Math.max(strongest, strength)
     }
   }
@@ -696,28 +779,28 @@ export function tick(r: Round, inputs: Map<number, Input>, dt: number, emit: Emi
     release(r)
     emit({ kind: 'save' })
   }
-  if (r.lit && !r.escape) {
+  if (r.lit) {
     // Even a brush with the edge breaks a grab. In a crowd, reward keeping the
     // ghost in the bright part of a beam while preserving the teamwork bonus.
     const power = crowded(r) ? 0.4 + 0.6 * strongest : 1
-    r.exposure += dt * power * (1 + Math.min(2, beams - 1) * 0.2)
-    if (r.exposure >= HEART - 1e-7) {
-      r.hearts--
-      r.exposure = 0
-      r.escape = 2.25
-      r.dash = 0
-      emit({ kind: 'heart' })
-      if (!r.hearts) {
-        finish(r, true, 'The ghost ran out of hearts', emit)
-        return
-      }
+    const damage =
+      (100 * dt * power * (1 + Math.min(2, beams - 1) * 0.2) * (golden ? 1.5 : 1)) / lightSeconds[r.goal]
+    const previous = r.hp
+    r.hp = Math.max(0, previous - damage)
+    if (r.hp < 1e-7) {
+      r.hp = 0
+      finish(r, true, 'The ghost ran out of health', emit)
+      return
     }
+    if (Math.ceil(previous / 25) > Math.ceil(r.hp / 25)) emit({ kind: 'milestone' })
   }
   if (cmd.pounce) tryPounce(r, emit)
   for (const k of team)
     if (k.down && team.length > 1) {
       // Recovery decays slowly in the dark so another keeper can take over.
-      if (team.some((p) => sees(p, k, board))) k.revive += dt
+      let rate = 0
+      for (const p of team) if (sees(p, k, board)) rate = Math.max(rate, p.gold ? 2 : 1)
+      if (rate) k.revive += dt * rate
       else k.revive = cool(k.revive, dt * 0.5)
       if (k.revive >= REVIVE - 1e-7) rise(k, emit)
     }
@@ -730,6 +813,16 @@ export function tick(r: Round, inputs: Map<number, Input>, dt: number, emit: Emi
   else {
     const last = team.length > 1 && living === 1
     if (last && !r.lastStand) emit({ kind: 'lastStand' })
+    if (last && !r.goldOffered) {
+      r.goldOffered = true
+      r.drop = goldenSpot(
+        r,
+        team.find((k) => !k.down)!,
+        team,
+        board,
+      )
+    }
+    if (!last) r.drop = null
     r.lastStand = last
   }
 }

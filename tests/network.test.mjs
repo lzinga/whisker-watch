@@ -1,7 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Link, Motion, pack, applyChanges } from '../src/link.ts'
-import { tick, createRound, retain, command, consumed, idle, walk, distance, clear, view } from '../src/game.ts'
+import {
+  tick,
+  createRound,
+  retain,
+  command,
+  consumed,
+  idle,
+  walk,
+  distance,
+  clear,
+  view,
+} from '../src/game.ts'
 import { terrain } from '../src/layout.ts'
 
 const round = (venue = 'museum') =>
@@ -166,6 +177,54 @@ test('lamp taps stay visible until confirmed, even after the sender consumes the
   m.sent(100, idle)
   m.confirm([2, 400])
   assert.ok(m.lampOff(p, idle))
+})
+
+test('compact updates carry fractional HP, a drop, fixed aim and the pickup timer', () => {
+  const r = round()
+  const phone = structuredClone(r)
+  const link = new Link()
+  link.base = pack(phone)
+  r.hp = 52.341
+  r.goldOffered = true
+  r.drop = { x: 5.123, y: 2 }
+  r.keepers[0].lock = true
+  r.keepers[0].fear = 5
+  assert.ok(applyChanges(phone, link.diff(pack(r))))
+  assert.equal(phone.hp, r.hp)
+  assert.deepEqual(phone.drop, r.drop)
+  assert.ok(phone.keepers[0].lock && phone.keepers[0].fear === 5)
+  link.base = pack(phone)
+  r.drop = null
+  r.keepers[0].gold = 7.25
+  assert.ok(applyChanges(phone, link.diff(pack(r))))
+  assert.equal(phone.drop, null)
+  assert.equal(phone.keepers[0].gold, 7.25)
+  const before = structuredClone(phone)
+  assert.equal(applyChanges(phone, [1, 100001]), false)
+  assert.deepEqual(phone, before)
+})
+
+test('the ghost phone predicts the same escape speed as the TV until the light clears', () => {
+  const r = round()
+  const m = new Motion()
+  Object.assign(r.ghost, { x: 3, y: 2 })
+  Object.assign(r.keepers[0], { x: 2, y: 2, a: 0 })
+  Object.assign(r.keepers[1], { x: 10, y: 2, a: 0 })
+  tick(r, new Map(), 1 / 60, () => {})
+  assert.ok(r.lit)
+  m.sent(10, right)
+  const commands = new Map([[0, right]])
+  const fast = m.project(r, 0, right, 110, 100).ghost
+  for (let i = 0; i < 6; i++) tick(r, commands, 1 / 60, () => {})
+  near(fast.x, r.ghost.x)
+  m.confirm([1, 100])
+  r.keepers[0].a = Math.PI
+  tick(r, commands, 1 / 60, () => {})
+  assert.ok(!r.lit)
+  m.confirm([1, 100 + 1000 / 60])
+  const normal = m.project(r, 0, right, 210 + 1000 / 60, 100).ghost
+  for (let i = 0; i < 6; i++) tick(r, commands, 1 / 60, () => {})
+  near(normal.x, r.ghost.x, 0.005)
 })
 
 test('Dash travels smoothly on the ghost phone through uneven updates and lands on the TV position', () => {

@@ -5,7 +5,9 @@ import { nearby } from './contours.ts'
 import { layouts } from './layout.ts'
 import { REVIVE, type Round, type SoundEvent } from './game.ts'
 import { Score } from './score.ts'
+import { HallScore, hallClips } from './hall-score.ts'
 import type { State } from './room.ts'
+import type { LobbyCall } from './protocol.ts'
 
 const music = ['ghouls', 'mansion', 'manor']
 const thunder = ['clap', 'strike', 'rumble', 'crack', 'dry']
@@ -20,6 +22,7 @@ const common = [
   'foley/cry',
 ]
 const house = [
+  ...hallClips,
   ...places,
   'rain',
   ...thunder,
@@ -53,6 +56,7 @@ export class Sound {
   private welcomeAt = 0
   private melody?: GainNode
   private score?: Score
+  private hall?: HallScore
   private beamAt = -Infinity
   private answerAt = Infinity
   private held = 0
@@ -104,8 +108,10 @@ export class Sound {
     if (!this.settings.buzz) this.feedback.cancel()
     if (this.fx) this.fx.gain.value = this.settings.effects ? 1 : 0
     if (this.melody) this.melody.gain.value = +this.settings.music
-    if (!this.settings.music) this.decks.forEach((d) => d.audio.pause())
-    else if ((this.host || this.menu) && this.track >= 0) this.play(this.track)
+    if (!this.settings.music) {
+      this.hall?.stop()
+      this.decks.forEach((d) => d.audio.pause())
+    } else if ((this.host || this.menu) && this.track >= 0) this.play(this.track)
   }
   unlock(role: boolean | 'menu', firstTrack = 0) {
     const host = role === true
@@ -134,6 +140,7 @@ export class Sound {
       this.melody.gain.value = +this.settings.music
       this.melody.connect(this.out!)
       this.score = new Score(ac, this.melody)
+      this.hall = new HallScore(ac, this.melody, this.score, this.files)
     }
     if (ac.state !== 'running') ac.resume().catch(() => {})
     if ((host || this.menu) && !this.decks.length) {
@@ -200,8 +207,8 @@ export class Sound {
   }
   private moments(r: Round | undefined, dt: number, now: number) {
     // Let a brief wobble of the lantern pass. Only play the retreat after
-    // sustained contact, and leave the heart-break cue its own space.
-    if (!r || r.escape || r.victim >= 0 || r.dark) {
+    // sustained contact.
+    if (!r || r.victim >= 0 || r.dark) {
       this.held = this.lostAt = 0
     } else if (r.lit) {
       this.held += dt
@@ -233,7 +240,7 @@ export class Sound {
       this.note(hz * 3, hz * 3, 0.19, 0, 0.018)
     }
   }
-  mix(state: State, dt: number, now: number) {
+  mix(state: State, dt: number, now: number, hallRound = state.serial % 2 === 1) {
     const ac = this.context!,
       active = state.stage === 'hunt',
       r = state.round
@@ -264,8 +271,8 @@ export class Sound {
     }
     if (!this.settings.music || this.track < 0) return
     // Answer the opening bells with a quieter phrase while the team holds aim.
-    if (lighting && !r?.escape && ac.currentTime >= this.answerAt) {
-      this.score?.answer(this.lead, true)
+    if (lighting && ac.currentTime >= this.answerAt) {
+      this.score?.answer(this.lead, true, this.hall?.playing)
       this.answerAt = ac.currentTime + 1.4
     }
     // Slow the lobby record under the role draw. Stay hushed until the
@@ -278,10 +285,26 @@ export class Sound {
         : 1
     const duck = now < this.duck
     const lead = this.lead
+    const hall = hallRound && active && r
+    const reward = lighting || ac.currentTime - this.beamAt < 0.62
+    const roomForEffects = duck ? 0.32 : reward ? 0.57 : 1
+    if (hall) {
+      const pickup = this.hall?.playing ? 0 : this.score?.pickup(lead, this.decks[lead].audio)
+      this.hall?.mix(hall, state.venue, nearest, roomForEffects, pickup)
+    } else if (this.hall?.playing) {
+      this.hall.stop()
+      this.play(this.track)
+    }
+    // Once the old record has faded out, save its place and stop decoding it.
+    if (hall && this.master!.gain.value < 0.0005) {
+      for (const { audio } of this.decks) if (!audio.paused) audio.pause()
+      return
+    }
     for (const { audio } of this.decks)
       if (Math.abs(audio.playbackRate - rate) > 0.003) audio.playbackRate = rate
     const drive =
-      this.score?.mix(lead, this.decks[lead].audio, active ? r : undefined, this.pressure, duck) ?? 0
+      this.score?.mix(lead, this.decks[lead].audio, active && !hall ? r : undefined, this.pressure, duck) ??
+      0
     const level = active
       ? place.dark
         ? 0.132
@@ -291,9 +314,8 @@ export class Sound {
         : state.stage === 'paused'
           ? 0.09
           : 0.3
-    const reward = lighting || ac.currentTime - this.beamAt < 0.62
     this.master!.gain.setTargetAtTime(
-      level * (duck ? 0.32 : reward ? 0.57 : 1),
+      hall ? 0 : level * roomForEffects,
       ac.currentTime,
       duck ? 0.028 : reward ? 0.06 : 0.26,
     )
@@ -335,6 +357,8 @@ export class Sound {
     this.fx = undefined
     this.melody?.disconnect()
     this.melody = undefined
+    this.hall?.stop()
+    this.hall = undefined
     this.score = undefined
     this.held = this.lostAt = this.slipAt = this.recovery = 0
     this.beamAt = -Infinity
@@ -366,6 +390,24 @@ export class Sound {
       if (this.passing === src) this.passing = undefined
     }
     this.trainAt = now + 26500
+  }
+  lobbyCall(voice: LobbyCall, seat: number) {
+    if (!this.host || !this.context || !this.settings.effects) return
+    const now = this.context.currentTime
+    const delay = Math.min(0.85, Math.max(0, this.welcomeAt - now))
+    this.welcomeAt = now + delay + 0.16
+    const pan = ((seat % 4) - 1.5) * 0.27
+    const clip = voice === 'meow' ? 'silas' : voice === 'ding' ? 'foley/bell' : 'boo'
+    const source = this.sample(
+      clip,
+      voice === 'meow' ? 0.35 : 0.2,
+      delay,
+      pan,
+      pan,
+      voice === 'ding' ? 1.85 : 0,
+    )
+    if (source) source.playbackRate.value = 0.92 + (seat % 5) * 0.055
+    else this.note(voice === 'boo' ? 440 : 660, voice === 'boo' ? 220 : 988, 0.33, delay)
   }
   sample(name: string, volume: number, delay = 0, pan = 0, to = pan, limit = 0) {
     const ac = this.context,
@@ -503,7 +545,10 @@ export class Sound {
       this.note(523, 784, 0.46, 0.42, 0.064)
       this.note(1047, 1047, 0.8, 0.6, 0.065)
       this.answerAt = Infinity
-    } else if (kind === 'heart') {
+    } else if (kind === 'gold') {
+      this.sample('places/chimes', 0.21)
+      ;[392, 587, 784, 988, 1175].forEach((v, i) => this.note(v, v, 0.75, 0.094 * i, 0.062))
+    } else if (kind === 'milestone') {
       if (this.host) this.sample('foley/glass', 0.205)
       this.note(156, 52, 0.46, 0, 0.14, 'triangle')
       ;[784, 1175, 1568].forEach((v, i) => this.note(v, v, 0.68, 0.12 + i * 0.068, 0.055))
@@ -557,7 +602,7 @@ export class Sound {
       this.sample('foley/lantern-hit', this.host ? 0.415 : 0.31)
       if (this.host && this.track >= 0 && this.settings.music) {
         // Let the impact land before the music answers.
-        this.score?.answer(this.lead, false)
+        this.score?.answer(this.lead, false, this.hall?.playing)
         this.answerAt = now + 0.83
       }
     } else if (kind === 'dash') {

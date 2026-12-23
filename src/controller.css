@@ -1,0 +1,143 @@
+/* The TV carries the game. Each whole half of the handset accepts a thumb. */
+body.controller #hud {
+  --stick: min(48vmin, 25vmax, 252px);
+  --side: calc(20vmax - var(--stick) / 2);
+  --bottom: calc(45vmin - var(--stick) / 2);
+  background:
+    radial-gradient(ellipse at 50% 46%, color-mix(in srgb, var(--fur) 16%, transparent), transparent 47%),
+    radial-gradient(ellipse at 18% 50%, #1c3859, transparent 48%),
+    radial-gradient(ellipse at 82% 50%, #3a2b42, transparent 48%), #080d20;
+}
+.controller :is(.scores, #connection:not(.poor)) {
+  display: none;
+}
+.controller #controls .side {
+  top: 0;
+  width: 50%;
+}
+.controller .stick {
+  --accent: #87eee2;
+  border: 2px solid var(--accent);
+  background: radial-gradient(circle, #233653, #101832 60%, #080f24 70%);
+  box-shadow:
+    0 0 0 5px #070f23,
+    0 0 0 6px #fffbec30,
+    inset 0 0 0 7px #ffffff0a,
+    0 8px 35px #030814aa;
+  backdrop-filter: none;
+}
+.controller #aim {
+  --accent: #ffd683;
+}
+.controller .stick span {
+  background: linear-gradient(#fff, var(--accent) 85%);
+  box-shadow:
+    0 5px 0 color-mix(in srgb, var(--accent) 53%, #0c0c32),
+    0 8px 18px #020317;
+}
+.controller .stick.held {
+  border-color: white;
+  opacity: 1;
+}
+.controller .stick b {
+  top: calc(100% + 4vmin);
+  color: var(--accent);
+  font-size: clamp(14px, 4.2vmin, 24px);
+}
+.controller #controls #focus {
+  --inset: max(calc(var(--safe) + 105px), calc(22% - 3.75em));
+  top: 5%;
+  bottom: auto;
+  right: var(--inset);
+  min-width: 0;
+  width: 7.5em;
+  height: clamp(40px, 12vmin, 54px);
+  font-size: clamp(13px, 3.6vmin, 18px);
+  flex-direction: row;
+  gap: 0.45em;
+  border-radius: 99px;
+}
+.controller #controls.swap #focus {
+  right: auto;
+  left: var(--inset);
+}
+#padCard {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 5%;
+  width: 32%;
+  z-index: 2;
+  pointer-events: none;
+  display: grid;
+  justify-items: center;
+  font-weight: 900;
+  color: var(--fur);
+}
+#findMe {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  width: min(8em, 95%);
+  height: clamp(40px, 12vmin, 54px);
+  padding: 0;
+  border-radius: 99px;
+  font-size: clamp(13px, 3.8vmin, 20px);
+  font-weight: 900;
+  background: #10203a;
+  color: var(--fur);
+  border: 2px solid currentColor;
+  box-shadow: 0 3px 0 #03091d;
+}
+#findMe:active,
+#findMe:disabled {
+  background: var(--fur);
+  color: #0a142e;
+  opacity: 1;
+}
+.padIdentity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22em;
+  font-size: min(7.4vmin, 4.1vmax);
+  filter: drop-shadow(0 2px 2px #030417);
+}
+.padIdentity svg {
+  width: 0.94em;
+  height: 0.94em;
+  fill: currentColor;
+  stroke: none;
+}
+#padCat {
+  height: calc(43vmin - clamp(40px, 12vmin, 54px));
+  width: 100%;
+  margin: 2vmin 0 1vmin;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 8px #030417a8);
+}
+#padName {
+  font:
+    900 1em / 1 Fraunces,
+    Georgia,
+    serif;
+}
+.controller #hud #meter {
+  top: 65%;
+  height: 6.4vmin;
+  font-size: clamp(12px, 3.6vmin, 21px);
+  width: 24%;
+}
+body.controller #hud #mission {
+  bottom: 10%;
+  max-width: 31%;
+  background: transparent;
+  border: 0;
+  font-size: clamp(12px, 3.7vmin, 21px);
+  color: #fff0d5;
+  text-align: center;
+  padding: 0;
+  white-space: normal;
+}

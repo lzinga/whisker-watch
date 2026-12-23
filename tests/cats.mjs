@@ -2,12 +2,13 @@
 import { chromium } from 'playwright'
 import { build } from 'esbuild'
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { serve } from '../tools/serve.mjs'
 
 // A named portrait skips the full multiplayer and map comparison for model edits.
 const portrait = process.argv.find((arg) => arg.startsWith('--cat='))?.slice(6)
-const portraitsOnly = portrait || process.argv.includes('--portraits')
+const exportPicker = process.argv.includes('--export-picker')
+const portraitsOnly = exportPicker || portrait || process.argv.includes('--portraits')
 await mkdir('.test', { recursive: true })
 const app = await build({
   stdin: {
@@ -44,8 +45,19 @@ async function renderCats() {
     }
   })
   await page.route('**/gallery.mesh', (route) => route.fulfill({ path: 'public/gallery.mesh' }))
-  const recent = ['Sushi', 'Bramble', 'Butternut', 'Mittens', 'Oregano', 'Snickers']
-  const family = ['Mochi', ...recent]
+  await page.route('**/waves.mesh', (route) => route.fulfill({ path: 'public/waves.mesh' }))
+  const family = [
+    'Pippin',
+    'Lucky',
+    'Mochi',
+    'Snickers',
+    'Frisky',
+    'Sushi',
+    'Bramble',
+    'Butternut',
+    'Mittens',
+    'Oregano',
+  ]
   if (portraitsOnly)
     await page.route('**/whisker-watch/', (route) =>
       route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Portrait</title>' }),
@@ -55,12 +67,12 @@ async function renderCats() {
     await page.setViewportSize({ width: 1366, height: 768 })
     await page.click('#meet')
     await page.waitForSelector('#portrait:visible', { timeout: 90000 })
-    for (const name of [...recent].reverse()) {
+    for (const name of [...family].reverse()) {
       await page.click('#prevCat')
       assert.equal(await page.inputValue('#petName'), name)
       await page.screenshot({ path: '.test/' + name.toLowerCase() + '-studio.png' })
     }
-    for (let i = 0; i <= recent.length; i++) await page.click('#nextCat')
+    for (let i = 0; i <= family.length; i++) await page.click('#nextCat')
     assert.equal(await page.inputValue('#petName'), 'Bluebell')
     await page.screenshot({ path: '.test/studio.png' })
     await page.click('#nextCat')
@@ -114,6 +126,25 @@ async function renderCats() {
   })
   const shot = (name) => page.screenshot({ path: '.test/' + name + '.png' })
   assert.deepEqual(errors, [])
+  if (exportPicker) {
+    // Only the game's own 3D roster is rendered in this fresh browser context.
+    const portraits = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 200
+      return window.cats.map((cat, i) => {
+        window.stage.portrait(canvas, i, 0.22, cat)
+        return [cat.name, canvas.toDataURL('image/webp', 0.91)]
+      })
+    })
+    await mkdir('src/portraits', { recursive: true })
+    for (const [name, url] of portraits) {
+      assert.match(name, /^[a-zA-Z0-9 -]+$/)
+      assert.match(url, /^data:image\/webp;base64,/)
+      await writeFile('src/portraits/' + name + '.webp', Buffer.from(url.split(',')[1], 'base64'))
+    }
+    console.log('Exported', portraits.length, 'phone portraits')
+    return
+  }
   async function portraitPair(name) {
     const filename = await page.evaluate((name) => {
       const i = window.cats.findIndex((c) => c.name.toLowerCase() === name.toLowerCase())
@@ -174,7 +205,7 @@ async function renderCats() {
   if (portraitsOnly) return assert.deepEqual(errors, [])
   await page.evaluate(() => {
     const m = window.stage
-    for (const name of ['Mochi', 'Snickers', 'Oregano']) {
+    for (const name of ['Mochi', 'Snickers', 'Oregano', 'Lucky', 'Frisky', 'Pippin']) {
       const i = window.cats.findIndex((cat) => cat.name === name)
       const c = document.querySelectorAll('figure canvas')[i]
       const angle = i % 2 === 0 ? 0.16 : 0.31

@@ -22,7 +22,7 @@ async function page(name, width, height) {
   const p = await browser.newPage({
     viewport: { width, height },
     hasTouch: name !== 'tv',
-    deviceScaleFactor: process.argv.includes('--low-dpi') ? 0.4 : 1,
+    deviceScaleFactor: process.argv.includes('--low-dpi') && name !== 'phone2' ? 0.4 : 1,
   })
   p.setDefaultTimeout(20000)
   await p.addInitScript((device) => {
@@ -41,7 +41,7 @@ async function page(name, width, height) {
       const decode = (data) => JSON.parse(data)
       const send = RTCDataChannel.prototype.send
       const watched = new WeakSet()
-      window.receipts = { focus: 0, wide: 0, confirmed: 0 }
+      window.receipts = { focus: 0, wide: 0, lock: 0, confirmed: 0 }
       RTCDataChannel.prototype.send = function (data) {
         if (!watched.has(this)) {
           watched.add(this)
@@ -53,6 +53,7 @@ async function page(name, width, height) {
         const packet = decode(data)
         const seen = window.receipts
         if (packet.type === 'input' && packet.play) {
+          if (packet.input.lock && !seen.lock) seen.lock = packet.seq
           if (packet.input.focus && !seen.focus) seen.focus = packet.seq
           if (!packet.input.focus && seen.focus && !seen.wide) seen.wide = packet.seq
         }
@@ -60,6 +61,14 @@ async function page(name, width, height) {
       }
     }
     window.tracks = []
+    window.plucks = 0
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      // The synthesized pluck rounds up to a whole sample.
+      if (this.buffer && Math.abs(this.buffer.duration - 0.68) < 1 / this.buffer.sampleRate && !this.loop)
+        window.plucks++
+      return start.apply(this, args)
+    }
     const Audio = window.Audio
     window.Audio = class extends Audio {
       constructor(...args) {
@@ -109,6 +118,8 @@ async function checkFocus(b) {
   const pull = (fraction) => b.mouse.move(aim.x + (aim.width * (1 - fraction)) / 2, aim.y + aim.height / 2)
   const check = async (active) =>
     assert.equal(await b.getAttribute('#focus', 'aria-pressed'), String(active))
+  await b.tap('#aim')
+  await b.waitForSelector('#aim.fixedAim')
   await pull(0)
   await b.mouse.down()
   await pull(0.65)
@@ -121,6 +132,9 @@ async function checkFocus(b) {
   await check(false)
   await b.mouse.up()
 
+  await b.waitForSelector('#aim.fixedAim')
+  await b.tap('#aim')
+  await b.waitForSelector('#aim:not(.fixedAim)')
   const button = await b.locator('#focus').boundingBox()
   await b.mouse.move(button.x + button.width / 2, button.y + button.height / 2)
   await b.mouse.down()
@@ -199,8 +213,12 @@ try {
   await a.click('#entryForm .gold')
   await a.waitForSelector('#phone:visible')
   await shot(a, 'picker')
+  await a.setViewportSize({ width: 390, height: 844 })
+  await a.waitForSelector('body.sideways #opt:visible')
+  await shot(a, 'picker-portrait')
   await a.click('#opt')
   await a.waitForSelector('#opt[aria-pressed=true]')
+  await a.setViewportSize({ width: 844, height: 390 })
   const b = await page('phone2', 740, 360)
   pages.push(b)
   await checkFocus(b)
@@ -225,6 +243,9 @@ try {
   assert.deepEqual(overflow, [], 'Cat names must fit inside their buttons on a landscape phone')
   for (const name of [
     'Marley',
+    'Pippin',
+    'Lucky',
+    'Frisky',
     'Mochi',
     'Sushi',
     'Bramble',
@@ -255,19 +276,30 @@ try {
   await b.waitForSelector('#focus:visible')
   await tv.waitForTimeout(400)
   await shot(tv, 'gallery')
-  await b.tap('#lamp')
-  await b.waitForSelector('#lamp[aria-pressed=false]')
+  await b.waitForSelector('body.controller #padCard:visible')
+  for (const id of ['move', 'aim']) {
+    const box = await b.locator('#' + id).boundingBox()
+    assert.ok(box.x > 0 && box.x + box.width < 740)
+  }
+  const focus = await b.locator('#focus').boundingBox()
+  assert.ok(focus.x + focus.width < (await b.locator('#settings').boundingBox()).x)
+  for (const id of ['lamp', 'map', 'world', 'effects']) assert.ok(await b.locator('#' + id).isHidden())
+  for (const screen of [tv, a]) await screen.waitForSelector('#world:visible')
   await tv.waitForFunction(
     () =>
       window.tracks.length === 3 &&
-      window.tracks.some((t) => !t.paused && t.currentTime > 0 && t.playbackRate < 1),
+      window.tracks.some((t) => t.currentTime > 0 && t.playbackRate < 1) &&
+      window.plucks > 1 &&
+      window.tracks.every((t) => t.paused),
   )
   assert.equal(await tv.innerText('#identity'), 'Lights Out')
   assert.equal(await a.locator('#tricks button').count(), 6)
   await shot(a, 'ghost')
-  // A single Focus tap brings the saved lamp back on and locks the lens.
+  // A single Focus tap locks the lens.
+  await b.tap('#aim')
+  await b.waitForSelector('#aim.fixedAim')
+  await b.waitForFunction(() => window.receipts.lock && window.receipts.confirmed >= window.receipts.lock)
   await b.tap('#focus')
-  await b.waitForSelector('#lamp[aria-pressed=true]')
   await b.waitForSelector('#focus[aria-pressed=true]')
   await b.waitForFunction(() => window.receipts.focus && window.receipts.confirmed >= window.receipts.focus)
   assert.equal(await b.innerText('#focus b'), 'Wide')
@@ -278,21 +310,34 @@ try {
   await b.waitForFunction(() => window.receipts.wide && window.receipts.confirmed >= window.receipts.wide)
   console.log('Confirmed lens inputs', await b.evaluate(() => window.receipts))
   await shot(b, 'keeper')
-  if (await b.isEnabled('#lamp')) await b.tap('#lamp')
+  await b.setViewportSize({ width: 360, height: 740 })
+  await b.waitForSelector('body.sideways #padCard:visible')
+  await shot(b, 'keeper-portrait')
+  await b.tap('#settings')
+  await b.waitForSelector('#mirror:visible')
+  await shot(b, 'settings-portrait')
+  await b.tap('#stayMenu')
+  // Aiming works even if saving screenshots has drained the lantern.
+  // In portrait lock, dragging down the browser should point right on TV.
+  const rotated = await b.locator('#aim').boundingBox()
+  await b.mouse.move(rotated.x + rotated.width / 2, rotated.y + rotated.height * 0.75)
+  await b.mouse.down()
+  await b.waitForSelector('#aim.held')
+  const knob = await b.locator('#aim span').boundingBox()
+  assert.ok(knob.y + knob.height / 2 > rotated.y + rotated.height / 2 + 10)
+  await b.mouse.up()
+  await b.setViewportSize({ width: 740, height: 360 })
+  await b.waitForSelector('body.controller:not(.sideways) #move:visible')
   await a.tap('[aria-label="Slam gate 1"]')
   await a.waitForSelector('#tricks button:disabled')
   await a.tap('#blackout')
   await a.waitForSelector('#blackout:disabled')
   await a.waitForFunction(() => window.buzzes.some((v) => Array.isArray(v) && v.join(',') === '122,51,56'))
-  await b.tap('#map')
-  await b.waitForTimeout(220)
-  await shot(b, 'map')
-  await b.tap('#map')
-  // An ordinary aim gesture must not switch a saved lamp on.
+  // An ordinary aim gesture must keep the beam wide.
   const aim = await b.locator('#aim').boundingBox()
   await b.mouse.move(aim.x + aim.width / 2, aim.y + aim.height / 2)
   await b.mouse.down()
-  await b.mouse.move(aim.x - aim.width * 0.18, aim.y + aim.height / 2)
+  await b.mouse.move(aim.x + aim.width * 0.32, aim.y + aim.height / 2)
   assert.equal(await b.getAttribute('#focus', 'aria-pressed'), 'false')
   await b.mouse.up()
   const box = await b.locator('#move').boundingBox()

@@ -4,40 +4,40 @@
     "fur": "818294",
     "point": "515062",
     "eyes": "a4e957",
-    "sweater": "913785",
-    "ring": "#ef92ff"
+    "sweater": "f47cff",
+    "ring": "#f47cff"
   },
   {
     "name": "Bluebell",
     "fur": "fff0d6",
     "point": "79615c",
     "eyes": "69deff",
-    "sweater": "e45883",
-    "ring": "#ff97b4"
+    "sweater": "ff99bd",
+    "ring": "#ff99bd"
   },
   {
     "name": "Marley",
     "fur": "f58c38",
     "point": "a14320",
     "eyes": "bee64e",
-    "sweater": "d63e29",
-    "ring": "#ff825c"
+    "sweater": "ff7950",
+    "ring": "#ff7950"
   },
   {
-    "name": "Midnight",
-    "fur": "34334c",
-    "point": "211726",
-    "eyes": "ffc944",
-    "sweater": "f4b42c",
-    "ring": "#ffdd59"
+    "name": "Pippin",
+    "fur": "2c202c",
+    "point": "fff4e8",
+    "eyes": "95f438",
+    "sweater": "98f4bb",
+    "ring": "#98f4bb"
   },
   {
-    "name": "Snow",
-    "fur": "fff9ef",
-    "point": "ecd2bf",
-    "eyes": "77dbfa",
-    "sweater": "48b3bd",
-    "ring": "#71faff"
+    "name": "Lucky",
+    "fur": "392a37",
+    "point": "b56b43",
+    "eyes": "ffbf37",
+    "sweater": "d53171",
+    "ring": "#d53171"
   },
   {
     "name": "Mochi",
@@ -46,32 +46,32 @@
     "peach": "efb77f",
     "cream": "fff3dd",
     "eyes": "c4d882",
-    "sweater": "426ac9",
-    "ring": "#94afff"
+    "sweater": "7a9aff",
+    "ring": "#7a9aff"
   },
   {
-    "name": "Pepper",
-    "fur": "545669",
-    "point": "352b39",
-    "eyes": "f9af35",
-    "sweater": "60b65f",
-    "ring": "#a2f883"
+    "name": "Snickers",
+    "fur": "1d1d28",
+    "point": "fff9ed",
+    "eyes": "92df80",
+    "sweater": "38c6ff",
+    "ring": "#38c6ff"
   },
   {
-    "name": "Maple",
-    "fur": "b8744d",
-    "point": "623725",
-    "eyes": "b4cc78",
-    "sweater": "ffebbd",
-    "ring": "#fff0d7"
+    "name": "Frisky",
+    "fur": "fff5e9",
+    "point": "372938",
+    "eyes": "d5ed37",
+    "sweater": "ffbc22",
+    "ring": "#ffbc22"
   },
   {
     "name": "Sushi",
     "fur": "f7e4c7",
     "point": "34261f",
     "eyes": "80b4dc",
-    "sweater": "137974",
-    "ring": "#48e5b5",
+    "sweater": "36e6b3",
+    "ring": "#36e6b3",
     "drop": 0.12
   },
   {
@@ -80,8 +80,8 @@
     "fur": "1c1b24",
     "point": "100f16",
     "eyes": "d1e862",
-    "sweater": "b42046",
-    "ring": "#ff536e"
+    "sweater": "ff4765",
+    "ring": "#ff4765"
   },
   {
     "name": "Butternut",
@@ -89,8 +89,8 @@
     "fur": "efb76d",
     "point": "392922",
     "eyes": "e4ac48",
-    "sweater": "276055",
-    "ring": "#ffb667"
+    "sweater": "ffac42",
+    "ring": "#ffac42"
   },
   {
     "name": "Mittens",
@@ -98,8 +98,8 @@
     "fur": "1c1b24",
     "point": "100f16",
     "eyes": "d1e862",
-    "sweater": "8156bf",
-    "ring": "#bf9aff",
+    "sweater": "b68aff",
+    "ring": "#b68aff",
     "shoulderSpread": 0.15
   },
   {
@@ -108,16 +108,8 @@
     "fur": "9497a9",
     "point": "515466",
     "eyes": "8cbcca",
-    "sweater": "536e38",
-    "ring": "#c4dd81",
+    "sweater": "c5ee4c",
+    "ring": "#c5ee4c",
     "shoulderSpread": 0.036
-  },
-  {
-    "name": "Snickers",
-    "fur": "1d1d28",
-    "point": "fff9ed",
-    "eyes": "92df80",
-    "sweater": "176582",
-    "ring": "#69eaff"
   }
 ]

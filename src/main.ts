@@ -1,6 +1,7 @@
 import './style.css'
 import './lobby.css'
 import './opening.css'
+import './controller.css'
 import { Opening } from './opening.ts'
 import { Practice } from './practice.ts'
 import { Tour } from './tour.ts'
@@ -9,29 +10,28 @@ import QRCode from 'qrcode'
 import cats from './cats.json'
 import { controls, playDelta } from './touch.ts'
 import { intervals } from './feedback.ts'
-import { layouts, sizeFor, titles, attractions, floorTilt, terrain, type Variant } from './layout.ts'
+import { sizeFor, titles, attractions, floorTilt, terrain, type Variant } from './layout.ts'
 import {
   idle,
   lampRate,
   isDuel,
-  crowded,
-  rescueTarget,
+  ghostHealth,
+  sprinting,
   CAPACITY,
-  HEART,
+  GOLD_TIME,
   REVIVE,
   REFILL,
   POUNCE,
   pounceTarget,
-  onShuttle,
-  shuttle,
-  distance,
   targets,
   sees,
   type SoundEvent,
 } from './game.ts'
 import { Room, leader, ready, prefix } from './room.ts'
+import { CALL_COOLDOWN, type LobbyCall } from './protocol.ts'
 import { Sound, type Setting } from './sound.ts'
 import { PackError } from './packs.ts'
+import { markers, ringColor, LOCATE_COOLDOWN, LOCATE_TIME } from './tracking.ts'
 import { TvMap } from './tv-map.ts'
 import type { Museum } from './scene.ts'
 
@@ -50,6 +50,7 @@ const opening = new Opening()
 const tour = new Tour(sound)
 let room: Room | undefined, museum: Museum | undefined
 let tvMap: TvMap | undefined
+let requestedGhostScene = false
 let practice: Practice | undefined
 let mode = '',
   key = '',
@@ -59,6 +60,22 @@ let failure: { title: string; hint: string; reload?: boolean } | undefined
 let busy: Promise<void> | undefined
 const input = { ...idle }
 const touch = controls(input)
+// Send starts, turns and releases from the pointer event itself. The regular
+// timer still refreshes held commands and handles reconnects.
+for (const event of [
+  'pointerdown',
+  'pointermove',
+  'pointerup',
+  'pointercancel',
+  'lostpointercapture',
+  'click',
+]) {
+  el('controls').addEventListener(event, () => {
+    if (!room || room.host || mode !== 'hud' || dialog.open) return
+    const now = performance.now()
+    if (event !== 'pointermove' || now - room.lastSync >= 14) room.sendInput(now, input)
+  })
+}
 const resetInput = () => {
   practice?.resetInput()
   room?.motion.reset()
@@ -73,11 +90,14 @@ const option = (name: string) => {
     return false
   }
 }
-for (const id of ['mirror', 'economy']) {
+for (const id of ['mirror', 'economy', 'catSymbols']) {
   const apply = (value: boolean) => {
     button(id).setAttribute('aria-pressed', String(value))
     if (id === 'mirror') el('controls').classList.toggle('swap', value)
-    else if (museum) museum.low = value
+    else if (id === 'catSymbols') {
+      if (museum) museum.showSymbols = value
+      if (tvMap) tvMap.showSymbols = value
+    } else if (museum) museum.low = value
   }
   apply(option(id))
   button(id).onclick = () => {
@@ -88,10 +108,38 @@ for (const id of ['mirror', 'economy']) {
     } catch {}
   }
 }
+function reconnectProgress(session: Room, now: number) {
+  text('reconnectStep', session.reconnectDetail(now))
+  text(
+    'loadHint',
+    !navigator.onLine
+      ? 'Your phone looks offline. Check Wi-Fi, then try again.'
+      : session.stopped
+        ? 'Check the room code on the TV. If it changed, scan the new QR code.'
+        : 'Keep this tab open. Check your Wi-Fi and make sure the game is still on the TV.',
+  )
+  const retry = button('retryTV')
+  const disabled = !session.canRetryNow(now)
+  if (retry.disabled !== disabled) retry.disabled = disabled
+}
+button('retryTV').onclick = () => room?.retryNow()
 function loading(message: string) {
+  const reconnect = !!room?.reconnecting && !failure
+  el('waiting').classList.toggle('reconnecting', reconnect)
+  for (const id of ['reconnectSeat', 'reconnectStep', 'retryTV']) show(id, reconnect)
   text('status', failure?.title ?? message)
-  text('loadHint', failure?.hint ?? '')
-  show('loadHint', !!failure)
+  show('loadHint', reconnect || !!failure)
+  if (room && reconnect) {
+    const me = room.me
+    const seat = room.state.players.find((p) => p.id === me)
+    text('reconnectRoom', 'Room ' + room.code)
+    text('reconnectName', seat ? cats[seat.cat].name : '')
+    const portrait = el<HTMLImageElement>('reconnectPortrait')
+    const src = seat && (museum ?? tvMap)?.photos[seat.cat]
+    show('reconnectPortrait', !!src)
+    if (src && portrait.src !== src) portrait.src = src
+    reconnectProgress(room, performance.now())
+  } else text('loadHint', failure?.hint ?? '')
   show('retryLoad', !!failure)
   show('hostMap', !!failure && !!room?.host)
   text('retryLoad', failure?.reload ? 'Load latest version' : 'Try again')
@@ -105,12 +153,18 @@ async function loadMuseum() {
     instance = new Museum(el('world'), el('effects'))
     await instance.init()
     instance.low = option('economy')
+    instance.showSymbols = button('catSymbols').getAttribute('aria-pressed') === 'true'
     instance.radarCanvas = el<HTMLCanvasElement>('radar')
     museum = instance
+    tvMap = undefined
     key = ''
   } catch (err) {
-    console.error(err)
     instance?.engine.dispose()
+    if (room && !room.host && tvMap) {
+      console.warn('Keeping the private 2D ghost map because 3D could not start.', err)
+      return
+    }
+    console.error(err)
     if (!imported) {
       // Browsers can remember a failed module URL for the life of the tab.
       failure = {
@@ -161,13 +215,14 @@ button('retryLoad').onclick = () => {
 button('hostMap').onclick = () => {
   if (!room?.host || !failure) return
   tvMap = new TvMap(el('effects'))
+  tvMap.showSymbols = button('catSymbols').getAttribute('aria-pressed') === 'true'
   failure = undefined
   refresh()
 }
-// Rotate only the game when the browser stays portrait. A real rotation
+// Rotate every screen when the browser stays portrait. A real rotation
 // restores the normal layout immediately, without a fullscreen request.
 function fitPhone() {
-  const sideways = mode === 'hud' && !room?.host && innerWidth < innerHeight
+  const sideways = innerWidth < innerHeight
   if (document.body.classList.contains('sideways') === sideways) return false
   document.body.classList.toggle('sideways', sideways)
   return true
@@ -180,6 +235,9 @@ function screen(name: string) {
   if (dialog.open) dialog.close()
   if (mode === 'draw') opening.close(museum)
   mode = name
+  document.body.classList.remove('controller')
+  el('controls').classList.remove('asleep')
+  show('padCard', false)
   fitPhone()
   for (const e of document.querySelectorAll<HTMLElement>('.screen, #hud')) e.hidden = e.id !== mode
   show('tools', name !== 'draw' && name !== 'replay')
@@ -199,6 +257,7 @@ function screen(name: string) {
   resetInput()
 }
 let simulation: number | undefined
+let advanceTV: (() => void) | undefined
 function home() {
   practice = undefined
   tvMap = undefined
@@ -208,6 +267,7 @@ function home() {
   show('practiceProgress', false)
   show('motion', true)
   clearInterval(simulation)
+  advanceTV = undefined
   room?.close()
   room = undefined
   sound.stop()
@@ -240,14 +300,35 @@ function open(host: boolean, rejoining = false) {
     if (e.kind === 'greet' && e.only && room?.state.round) museum?.greet(room.state.round, e.only)
     sound.cue(e)
   })
-  // Sample phone input and run the TV simulation independently of rendering.
+  room.onLobbyCall = (id, voice) => {
+    const seat = el('players').children[id]
+    if (!seat) return
+    sound.lobbyCall(voice, id)
+    const bubble = document.createElement('strong')
+    bubble.textContent = { meow: 'Meow!', boo: 'Boo!', ding: 'Ding!' }[voice]
+    seat.append(bubble)
+    setTimeout(() => bubble.remove(), 1400)
+  }
+  // Sample on the TV immediately before rendering. Keep an independent
+  // timer for slow frames, so input and the round clock never wait for paint.
   let previous = performance.now()
-  simulation = window.setInterval(() => {
+  const advance = () => {
     const now = performance.now()
     if (host || !document.hidden) room?.update(now, Math.min(0.25, (now - previous) / 1000), input)
     previous = now
+  }
+  if (host) advanceTV = advance
+  simulation = window.setInterval(() => {
+    if (!host || performance.now() - previous >= 24) advance()
   }, 1000 / 60)
-  void models()
+  // Joining a room never needs WebGL. Keepers only need their controller.
+  // The chosen ghost can play on the private map while the 3D scene loads.
+  requestedGhostScene = false
+  if (host) void models()
+  else if (!museum) {
+    failure = undefined
+    tvMap = new TvMap(el('effects'), true)
+  }
   refresh()
   wake()
 }
@@ -334,7 +415,7 @@ function refresh() {
         canStart
           ? 'Ghost, steal ' +
               active.length +
-              ' bells. Cats, drain the ghost’s hearts or survive until dawn.'
+              ' bells. Cats, drain the ghost’s health or survive until dawn.'
           : active.length
             ? 'One more phone and the hunt can begin!'
             : 'Join with two or more phones to start.',
@@ -347,9 +428,29 @@ function refresh() {
         'player',
         (state.venue === 'waves' ? 'Wild Waves' : 'Room ' + room.code) + ' · Player ' + (me + 1),
       )
+      // The same player numbers and colors stay visible if someone swaps cats.
+      el('party').innerHTML = players
+        .map((p) => {
+          const cat = cats[p.cat]
+          const volunteer =
+            p.volunteer && p.online ? '<svg aria-label="Ghost volunteer"><use href="#ghost"/></svg>' : ''
+          return (
+            '<span style="--ring:' +
+            cat.ring +
+            '" class="' +
+            (p.online ? '' : 'offline') +
+            '"><b>' +
+            (p.id === me ? 'You' : 'P' + (p.id + 1)) +
+            '</b>' +
+            cat.name +
+            volunteer +
+            '</span>'
+          )
+        })
+        .join('')
       el('cats').innerHTML = cats
         .map((cat, i) => {
-          const used = players.some((p) => p.id !== me && p.cat === i)
+          const used = players.find((p) => p.id !== me && p.cat === i)
           return (
             '<button style="--ring:' +
             cat.ring +
@@ -358,7 +459,15 @@ function refresh() {
             '" aria-pressed="' +
             (mine.cat === i) +
             '" ' +
-            (used ? 'disabled' : '') +
+            (used
+              ? 'disabled data-owner="P' +
+                (used.id + 1) +
+                '" aria-label="' +
+                cat.name +
+                ', player ' +
+                (used.id + 1) +
+                '"'
+              : '') +
             '><img alt="" src="' +
             display.photos[i] +
             '">' +
@@ -372,26 +481,36 @@ function refresh() {
       text('chosenName', cats[mine.cat].name)
       el('phone').style.setProperty('--ring', cats[mine.cat].ring)
       button('opt').setAttribute('aria-pressed', String(mine.volunteer))
-      text(
-        'odds',
-        pool +
-          '. ' +
-          (canStart
-            ? captain
-              ? 'You can start the hunt.'
-              : 'Waiting for the host.'
-            : 'Waiting for more players.'),
-      )
+      text('odds', !canStart ? 'Waiting for a friend…' : pool)
+      show('odds', players.length < 6)
       show('phoneStart', captain)
       button('phoneStart').disabled = !canStart
     }
   } else if (r) {
     const ghost = r.ghostId === me,
       cat = cats[r.ghost.cat]
+    if (!host && ghost && tvMap && !requestedGhostScene && (stage === 'draw' || stage === 'hunt')) {
+      requestedGhostScene = true
+      void models()
+    }
     if (stage === 'draw') {
       screen('draw')
     } else if (stage === 'hunt') {
       screen('hud')
+      const keeper = !host && !ghost
+      document.body.classList.toggle('controller', keeper)
+      show('padCard', keeper)
+      show('world', !keeper && !tvMap)
+      show('effects', !keeper)
+      if (keeper) {
+        const mine = r.keepers.find((p) => p.id === me)!
+        el('hud').style.setProperty('--fur', ringColor(mine.cat))
+        const symbol = markers[mine.id]
+        el('padSymbol').setAttribute('d', symbol.path)
+        el('padName').setAttribute('aria-label', cats[mine.cat].name + ', ' + symbol.name)
+        el<HTMLImageElement>('padCat').src = display.photos[mine.cat]
+        text('padName', cats[mine.cat].name)
+      }
       show('controls', !host)
       show('pauseBtn', host)
       show('identity', host || ghost)
@@ -405,11 +524,10 @@ function refresh() {
           ),
         )
       for (const id of ['pounce', 'dash', 'blackout', 'tricks']) show(id, ghost)
-      for (const id of ['aim', 'focus', 'targeting', 'lamp']) show(id, !ghost)
+      for (const id of ['aim', 'focus', 'targeting']) show(id, keeper)
+      show('lamp', false)
       show('meow', false)
-      show('map', !host && !ghost)
-      text('mapText', wide ? 'Close map' : 'Map')
-      show('radar', !wide)
+      show('map', false)
     } else {
       // Phones can vote or request a rematch immediately. A vote or a
       // reconnect during playback must not restart the TV's replay.
@@ -552,8 +670,7 @@ function hunt(now: number) {
     sec = Math.ceil(r.time)
   text('clock', Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'))
   text('keepers', (ghost ? 'Bells ' : 'Bells stolen ') + r.bells + '/' + r.goal)
-  text('haunted', '♥'.repeat(r.hearts) + '♡'.repeat(r.maxHearts - r.hearts))
-  el('haunted').setAttribute('aria-label', 'Ghost hearts remaining ' + r.hearts)
+  text('haunted', 'Ghost ' + ghostHealth(r) + ' HP')
   el('clock').classList.toggle('urgent', r.time <= 30)
   const k = r.keepers.find((p) => p.id === me)
   const sleeping = !!k?.down
@@ -562,50 +679,62 @@ function hunt(now: number) {
   const grab = Math.max(0, r.hold - r.grab).toFixed(1)
   const asleep = r.keepers.filter((p) => p.online && p.down)
   const percent = (v: number) => Math.min(100, Math.ceil(v * 100)) + '%'
+  const champion = r.keepers.find((p) => p.online && p.gold)
   let meter = 'Ghost health',
-    fill = (r.hearts - r.exposure / HEART) / r.maxHearts
+    fill = r.hp / 100
   let goal = r.lastStand
     ? 'Last keeper! Shine on a sleeping cat'
     : r.time <= 30
       ? 'Hold on until sunrise!'
-      : 'Survive until sunrise or drain the ghost’s hearts'
+      : 'Survive until sunrise or drain the ghost’s health'
   if (asleep.length)
     goal = (r.lastStand ? 'Last keeper · ' : '') + 'Wake ' + cats[asleep[0].cat].name + ' with your light'
   if (asleep.length === 1 && isDuel(r)) goal = 'Waking up in ' + asleep[0].wake.toFixed(1) + 's'
   if (r.dark) goal = 'Lights out!'
-  if (r.escape) goal = 'Ghost protected · ' + r.escape.toFixed(1) + 's'
+  if (host && r.lit) goal = 'Hit! Keep the ghost in the light'
+  if (host && r.drop) goal = 'Last cat! Run to the Golden Lantern'
+  if (host && champion)
+    goal =
+      cats[champion.cat].name +
+      ' · Golden Lantern · ' +
+      Math.ceil(champion.gold) +
+      's' +
+      (asleep.length ? ' · Shine on a friend!' : '')
   if (victim) goal = cats[victim.cat].name + ' grabbed! · ' + grab + 's'
   if (ghost) {
     const target = pounceTarget(r)
     const ready = !!target
     button('pounce').classList.toggle('ready', ready)
-    const suggestBlackout = r.lit && !r.escape && !r.blackout
-    const suggestDash = !!(r.escape || r.lit) && !r.dash && !suggestBlackout
+    const suggestBlackout = r.lit && !r.blackout
+    const suggestDash = r.lit && !r.dash && !suggestBlackout
     button('blackout').classList.toggle('ready', suggestBlackout)
     button('dash').classList.toggle('ready', suggestDash)
     if (ready) goal = 'Pounce on ' + cats[target.cat].name + '!'
-    else if (suggestBlackout) goal = 'Tap Blackout to cut nearby beams!'
-    else if (suggestDash) goal = 'Tap Dash to escape the light!'
-    else if (r.escape) goal = 'Protected · Slip behind cover!'
-    else if (r.lit) goal = 'Get behind cover to escape the light!'
+    else if (suggestBlackout) goal = 'Speed boost! Steer away or tap Blackout'
+    else if (suggestDash) goal = 'Steer behind cover or tap Dash!'
+    else if (r.lit) goal = 'Speed boost! Steer out of the beam'
     else if (victim) goal = 'Grabbing ' + cats[victim.cat].name + ' · ' + grab + 's'
     else if (r.trick) goal = 'Tricks ready in ' + Math.ceil(r.trick) + 's'
     else if (r.variant === 'waves') goal = 'Tap a ride to haunt it or a gate to slam it'
     else goal = 'Tap a display to rattle it or a gate to slam it'
-    if (!ready && !victim && !r.lit && !r.escape && r.duration - r.time < 6)
+    if (!ready && !victim && !r.lit && r.duration - r.time < 6)
       goal = 'Get close and pounce to steal ' + r.goal + ' bells'
     for (const action of ['pounce', 'dash', 'blackout'] as const) {
-      const cd = action === 'pounce' ? Math.max(r.pounce, r.escape) : r[action]
+      const cd = r[action]
       cooldown(action, cd, action === 'pounce' ? !ready : action === 'blackout' && caught)
     }
   }
   if (k) {
+    const elapsed = now - (room.locators.get(me) ?? -Infinity)
+    button('findMe').disabled = elapsed < LOCATE_COOLDOWN
+    text('locateText', elapsed < LOCATE_TIME ? 'On TV' : 'Find me')
     const awake = !sleeping
-    for (const id of ['targeting', 'aim', 'focus', 'lamp']) show(id, awake)
+    for (const id of ['targeting', 'aim', 'focus']) show(id, awake)
     show('meow', sleeping)
     if (sleeping !== el('controls').classList.contains('asleep')) {
       resetInput()
       el('controls').classList.toggle('asleep', sleeping)
+      el('move').querySelector('b')!.textContent = sleeping ? 'Spirit' : 'Move'
     }
     if (sleeping) {
       cooldown('meow', k.meow)
@@ -618,43 +747,22 @@ function hunt(now: number) {
           : 'Meow for help · Wake in ' + Math.ceil(k.wake) + 's'
     } else {
       fill = k.battery / CAPACITY
-      const off = room.motion.lampOff(k, input)
-      meter = !k.battery && !k.out && !off ? 'Dim · No oil' : 'Lamp oil  ' + percent(fill)
+      meter = !k.battery ? 'Dim · Find oil' : 'Oil  ' + percent(fill)
       const blocked = !!k.out || k.caught || !k.online
-      touch.light(off, blocked || !k.battery)
-      button('lamp').setAttribute('aria-pressed', String(!off))
-      const label = button('lamp').querySelector('b')!,
-        value = k.out ? 'Out' : off ? 'Light on' : 'Light off'
-      if (label.textContent !== value) label.textContent = value
-      button('lamp').disabled = blocked
-      const hall = layouts[r.variant]
-      const pumpDistance = Math.min(
-        distance(k, hall.cells[r.active[0]]),
-        distance(k, hall.cells[r.active[1]]),
-      )
-      if (!asleep.length && !victim && !r.dark && !r.escape) {
-        if (k.fear) goal = k.fear >= 4 ? 'Danger! Aim your light' : 'Ghost nearby · Sweep your light'
-        else if (pumpDistance < 1.05) goal = 'Oil pump · Lantern full'
-        else if (hall.rails.some((_, i) => onShuttle(k, shuttle(i, r.time, r.duration, hall))))
-          goal = 'Riding · Walk off anytime'
-        else if (r.duration - r.time < 5) goal = 'Hunt anywhere · Aim your light at the ghost'
-        else goal = 'Hold your light on the ghost to drain its hearts'
-      }
-      if (k.safe) goal = 'Protected · ' + k.safe.toFixed(1) + 's'
-      if (off && k.battery > 0) goal = 'Light off · Saving oil'
-      const friend = rescueTarget(r, k)
-      if (k.battery < 7 && !friend)
-        goal = pumpDistance <= 2.2 ? 'Stand in the green ring for oil' : 'Low oil · Follow the green arrow'
-      if (friend) {
-        const name = cats[friend.cat].name
-        if (off) goal = 'Turn on your light to help ' + name
-        else if (friend.caught) goal = 'Sweep your light around ' + name + ' to break the grab!'
-        else if (!victim && !r.dark && !r.escape)
-          goal = (r.lastStand ? 'Last keeper · ' : '') + 'Shine on ' + name + ' to wake them'
-      }
-      if (!off && !r.escape && r.lit && r.ghost.x >= 0 && sees(k, r.ghost, terrain(r)))
-        goal = crowded(r) ? 'Hit! Keep the ghost in the bright center' : 'You hit the ghost! Keep aiming'
+      touch.light(false, blocked || (!k.gold && !k.battery))
+      goal = input.lock ? 'Tap Aim to release' : 'Tap Aim to fix direction'
+      if (k.fear) goal = k.fear === 5 ? 'Pounce range!' : 'Ghost nearby!'
+      if (input.focus) goal = 'Focused beam'
+      if (sprinting(k)) goal = 'Run!'
+      if (k.safe) goal = 'Protected'
+      if (k.battery < 7) goal = 'Find a green oil ring'
       if (k.refill) goal = 'Filling lantern · ' + percent(k.refill / REFILL)
+      if (r.drop) goal = 'Run to the Golden Lantern'
+      if (k.gold) {
+        meter = 'Gold · ' + Math.ceil(k.gold) + 's'
+        fill = k.gold / GOLD_TIME
+        goal = 'Double rescue speed!'
+      }
       if (k.out) goal = 'Light disabled · ' + k.out.toFixed(1) + 's'
       if (k.caught) goal = 'Grabbed! · ' + grab + 's'
     }
@@ -665,17 +773,24 @@ function hunt(now: number) {
   }
   text('meterText', meter)
   el('bar').style.width = percent(fill)
-  el('bar').classList.toggle('alert', !!victim || fill < 0.22)
+  el('bar').classList.toggle('alert', (!k && !!victim) || fill < 0.22)
+  el('bar').classList.toggle('golden', !!k?.gold && !k.caught)
   text('mission', goal)
   pulse(now)
-  if (tvMap) return tvMap.draw(r)
-  if (!museum) return
-  museum.lastPulse = sound.feedback.signal === 'proximity' ? sound.feedback.edge : 0
+  // A keeper phone is a controller. Skip the 3D scene, map and motion
+  // projection entirely, while keeping the private warnings and audio.
+  if (k) return
   const drawView = host ? r : room.motion.project(r, me, input, now, Math.max(0, now - room.lastContact))
-  museum.draw(drawView, me, wide, state.serial, now)
+  const locators = host ? room.locators : undefined
+  if (tvMap) tvMap.draw(drawView, false, locators, now, me)
+  else if (museum) {
+    museum.lastPulse = sound.feedback.signal === 'proximity' ? sound.feedback.edge : 0
+    museum.draw(drawView, me, wide, state.serial, now, { locators })
+  } else return
+  const hotspots = (tvMap ?? museum!).hotspots
   if (ghost)
     tricks.forEach((btn, i) => {
-      const p = museum!.hotspots[i]
+      const p = hotspots[i]
       btn.style.left = p.x + 'px'
       btn.style.top = p.y + 'px'
       btn.disabled = !!(r.trick || r.effectTime || caught)
@@ -687,6 +802,7 @@ function practiceCue(event: SoundEvent) {
 }
 function frame(now: number) {
   requestAnimationFrame(frame)
+  advanceTV?.()
 
   if (!room) {
     if (practice && museum && mode === 'hud' && !dialog.open && !document.hidden) {
@@ -754,6 +870,7 @@ function frame(now: number) {
     return
   }
   sound.update(room.state, room.me, now, now - room.lastContact)
+  if (mode === 'waiting' && room.reconnecting && !failure) reconnectProgress(room, now)
   quality(now)
   if (mode === 'replay') replayFrame(now)
   const display = museum ?? tvMap
@@ -767,6 +884,7 @@ function popup(id: string) {
   resetInput()
   show('phoneMenu', id === 'preferences' && mode === 'hud' && !!room && !room.host)
   show('mirror', !room?.host)
+  show('catSymbols', !practice && (!room || room.host))
   show('vibrationNote', !room?.host && !navigator.vibrate)
   show('tryWarning', !!navigator.vibrate && !room?.host && room?.state.stage !== 'hunt')
   document.querySelector<HTMLButtonElement>('[data-setting="music"]')!.hidden = !!room && !room.host
@@ -985,6 +1103,17 @@ el('entryForm').onsubmit = (e) => {
   e.preventDefault()
   open(false)
 }
+const callButtons = el('calls').querySelectorAll<HTMLButtonElement>('button')
+for (const call of callButtons)
+  call.onclick = () => {
+    if (!room || room.host || room.state.stage !== 'lobby' || call.disabled) return
+    room.do({ type: 'call', voice: call.dataset.call as LobbyCall })
+    for (const b of callButtons) b.disabled = true
+    el('calls').style.setProperty('--cooldown', CALL_COOLDOWN + 'ms')
+    setTimeout(() => {
+      for (const b of callButtons) b.disabled = false
+    }, CALL_COOLDOWN)
+  }
 el('cats').onclick = (e) => {
   const data = (e.target as HTMLElement).closest('button')?.dataset.cat
   if (data) room?.do({ type: 'cat', cat: Number(data) })
@@ -1005,6 +1134,7 @@ button('museumMap').onclick = () => room?.chooseVenue('museum')
 button('wavesMap').onclick = () => room?.chooseVenue('waves')
 button('start').onclick = () => room?.start()
 button('phoneStart').onclick = () => room?.do({ type: 'start' })
+button('findMe').onclick = () => room?.findMe(performance.now())
 button('pauseBtn').onclick = () => room?.pause()
 button('returnLobby').onclick = () => room?.lobby()
 button('again').onclick = () => {

@@ -25,7 +25,7 @@ test('eight players can complete repeated hunts with no out-of-bounds or stale s
     assert.equal(r.keepers.length, 7)
     assert.equal(r.time, 240)
     assert.equal(r.bells, 0)
-    assert.equal(r.hearts, 8)
+    assert.equal(r.hp, 100)
     for (let frame = 0; frame < 14402 && !r.result; frame++) {
       if (frame % 140 === 0) {
         for (const c of inputs.values()) {
@@ -41,7 +41,9 @@ test('eight players can complete repeated hunts with no out-of-bounds or stale s
       if (frame % 30 === 0) {
         // The ghost can be inside a thin wall in flight. The landing must be clear.
         const g = r.ghost
-        assert.ok(clear(g.x + Math.cos(g.a) * r.dashLeft, g.y + Math.sin(g.a) * r.dashLeft, 0.2, terrain(r)))
+        assert.ok(
+          clear(g.x + Math.cos(g.a) * r.dashLeft, g.y + Math.sin(g.a) * r.dashLeft, 0.2, terrain(r)),
+        )
         for (const a of r.keepers) assert.ok(clear(a.x, a.y, 0.2, terrain(r)))
       }
     }
@@ -55,10 +57,11 @@ test('eight players can complete repeated hunts with no out-of-bounds or stale s
 test('all recordings and tracks ship in the static site', () => {
   const clips = readdirSync('public/audio', { recursive: true }).filter((n) => n.endsWith('.mp3'))
   assert.equal(new Set(yowls).size, 6)
-  assert.equal(clips.length, 34 + yowls.length)
+  assert.equal(clips.length, 38 + yowls.length)
   const paths = new Set(clips.map((path) => path.replaceAll('\\', '/')))
   for (const call of yowls) assert.ok(paths.has(call + '.mp3'), call)
   assert.ok(paths.has('silas.mp3'))
+  for (const part of ['sneak', 'chase', 'drift', 'finale']) assert.ok(paths.has('hall/' + part + '.mp3'))
   assert.ok(paths.has('foley/lantern-hit.mp3'))
   for (const place of ['lake', 'crickets', 'coaster', 'draft', 'chimes'])
     assert.ok(clips.some((file) => file.endsWith(place + '.mp3')))

@@ -1,4 +1,5 @@
 import cats from './cats.json'
+import { alertBadge } from './lantern.ts'
 import {
   DRAW_SECONDS,
   INTRO_SECONDS,
@@ -15,13 +16,16 @@ import type { TvMap } from './tv-map.ts'
 import type { Sound } from './sound.ts'
 
 const lessons = [
-  ['Find the hidden ghost', 'Drag Move to walk. Feel a pulse? Drag Aim to sweep your light.'],
-  ['Keep it in the light', 'Drain the ghost’s hearts or survive until dawn to win.'],
-  ['The ghost steals bells', 'As the ghost, dodge the light. Get close and tap Pounce!'],
-  ['Wake a sleepy friend', 'Hold your light on a sleeping cat for ' + REVIVE + ' seconds to wake them.'],
-  ['Refill your lantern', 'Stand in the green ring for oil. Even a dim light works up close!'],
+  ['Cats, watch the TV', 'Drag Move to walk. Drag Aim to sweep your lantern.'],
+  ['Catch the ghost in your light', 'Cats win if the ghost runs out of health or the sun comes up.'],
+  ['Ghost, watch your phone', 'Light speeds you up but drains your health. Steer into the dark!'],
+  ['Sneak up and pounce', 'Get close in the dark. Tap Pounce to steal a bell.'],
+  ['Wake a sleepy friend', 'Keep your light on a sleeping cat for ' + REVIVE + ' seconds.'],
+  ['Running low on oil?', 'Stand inside the green ring to fill your lantern.'],
 ] as const satisfies readonly [string, string][] & { length: typeof LESSON_COUNT }
 const runTime = DRAW_SECONDS - REVEAL_SECONDS
+const rescueStart = 1.65
+const refillStart = 0.6
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const ease = (n: number) => clamp(n) ** 2 * (3 - 2 * clamp(n))
 const arc = (n: number) => 4 * clamp(n) * (1 - clamp(n))
@@ -39,11 +43,13 @@ const element = (id: string) => document.getElementById(id)!
 export class Opening {
   private stage?: Stage
   private cue = ''
+  private sounded = -1
   private tick = -1
   close(museum?: Museum) {
     if (this.stage) museum?.setStage(false)
     this.stage = undefined
     this.cue = ''
+    this.sounded = -1
     this.tick = -1
     element('skipIntro').hidden = true
   }
@@ -74,13 +80,25 @@ export class Opening {
       this.cue = cue
       let topic: string, title: string, advice: string
       if (intro) {
-        topic = (tv ? 'Keeper school' : 'Watch the TV') + '  ·  ' + (chapter + 1) + ' / ' + lessons.length
+        topic =
+          (tv ? (chapter === 2 || chapter === 3 ? 'Ghost’s view' : 'Cats’ view') : 'Watch the TV') +
+          '  ·  ' +
+          (chapter + 1) +
+          ' / ' +
+          lessons.length
         ;[title, advice] = lessons[chapter]
-        if (chapter === 3 && r.goal === 2) {
+        if (chapter === 3)
+          advice =
+            'Pounce up close in the dark. Steal ' +
+            r.goal +
+            ' bells' +
+            (r.goal === 2 ? '' : ' or put every cat to sleep') +
+            ' to win.'
+        if (chapter === 4 && r.goal === 2) {
           title = 'Wake up and try again!'
           advice = 'You wake up in 3 seconds. Stop the next pounce with your light!'
         }
-        if (tv) sound.note([523, 659, 784, 880, 1046][chapter], undefined, 0.52, 0, 0.056)
+        if (tv) sound.note([523, 659, 784, 880, 988, 1046][chapter], undefined, 0.52, 0, 0.056)
       } else if (!reveal) {
         topic = 'The ghost draw'
         title = 'Who will be the ghost?'
@@ -100,7 +118,7 @@ export class Opening {
         advice =
           tv || me === winner
             ? 'Steal ' + r.goal + ' bells to win. Stay out of the light to pounce!'
-            : 'Aim at the ghost. Drain its hearts or survive until dawn.'
+            : 'Find ' + cats[hero].name + ' on the TV. Move and aim with your thumbs!'
         sound.cue({ kind: me === winner || tv ? 'bell' : 'revive' }, false)
         if (tv) [523, 659, 784, 1046].forEach((hz, i) => sound.note(hz, hz, 0.62, 0.15 + 0.09 * i, 0.085))
       }
@@ -111,6 +129,22 @@ export class Opening {
       banner.classList.remove('showCue')
       void banner.offsetWidth
       banner.classList.add('showCue')
+    }
+    // Cue from the TV clock, so Skip and reconnects leave no queued sounds.
+    if (tv && intro && this.sounded !== chapter) {
+      const contact = [
+        0.67,
+        0.79,
+        0.44,
+        0.68,
+        ((r.goal === 2 ? 0 : rescueStart) + REVIVE) / LESSON_SECONDS,
+        refillStart + REFILL / LESSON_SECONDS,
+      ]
+      if (part >= contact[chapter]) {
+        this.sounded = chapter
+        const sounds = ['beam', 'milestone', 'dash', 'bell', 'revive', 'charge'] as const
+        sound.cue({ kind: sounds[chapter] }, false)
+      }
     }
     if (!intro && !reveal && this.tick !== runner) {
       this.tick = runner
@@ -158,9 +192,11 @@ class Stage {
     runner: number,
   ) {
     const { m, c } = this
-    const pixel = Math.min(devicePixelRatio, 1800 / innerWidth, 1080 / innerHeight)
-    const w = Math.round(innerWidth * pixel),
-      h = Math.round(innerHeight * pixel)
+    const width = Math.max(innerWidth, innerHeight),
+      height = Math.min(innerWidth, innerHeight)
+    const pixel = Math.min(devicePixelRatio, 1800 / width, 1080 / height)
+    const w = Math.round(width * pixel),
+      h = Math.round(height * pixel)
     const scale = Math.min(w / 1550, h / 1000)
     if (
       c.canvas.width !== w ||
@@ -190,7 +226,7 @@ class Stage {
         players[0].cat,
         players[1].cat,
         chapter,
-        this.still ? (chapter === 2 ? 0.48 : 0.77) : part,
+        this.still ? [0.84, 0.56, 0.68, 0.52, 0.47, 0.8][chapter] : part,
         players.length === 2,
       )
     else this.race(group, elapsed, winner, runner)
@@ -312,15 +348,15 @@ class Stage {
     c.fillStyle = shade
     c.fillRect(-w / 2, 741, w, h)
   }
-  private cat(id: number, x: number, y: number, size: number, angle: number, run = 0, jump = 0) {
+  private cat(id: number, x: number, y: number, size: number, angle: number, run = 0, jump = 0, fear = 0) {
     const { m, time: t } = this
     this.actors.push(id)
     const root = m.puppets[id]
-    const stride = Math.sin(t * 15 + id) * run
+    const stride = Math.sin(t * 10 + id) * run
     this.oval(x, y, 109 * size, 22 * size, '#080c29a6')
     root.setEnabled(true)
-    root.position.set(x / unit, height(y - jump - 13 * size * Math.abs(stride)), 0)
-    root.rotation.set(0.09 * run, angle, -0.042 * stride)
+    root.position.set(x / unit, height(y - jump - 8 * size * stride ** 2), 0)
+    root.rotation.set(0.07 * run, angle, -0.03 * stride)
     root.scaling.setAll(size)
     const head = m.get('head' + id)
     head.rotation.set(0.045 * Math.cos(t * 3 + id), -angle * 0.25, 0.055 * Math.sin(t * 3 + id))
@@ -331,25 +367,30 @@ class Stage {
       this.still ? 0 : clamp(1 - Math.abs(((t + id * 0.29) % 3.2) - 0.9) * 10),
       -0.38 * angle,
       this.still ? 0 : 0.86 * twitch + 0.22 * stride,
+      fear,
     )
     for (const side of [-1, 1]) {
       const paw = m.get('paw' + id + '_' + side)
       paw.rotation.set((side < 0 ? 0.16 : 0.58) * stride * side, 0, 0.08 * side * Math.sin(3 * t))
       const foot = m.get('foot' + id + '_' + side)
-      foot.position.set(0, Math.max(0, side * stride) * 0.18, side * stride * 0.23)
-      foot.rotation.x = 0.34 * side * stride
+      foot.position.set(0, Math.max(0, side * Math.cos(t * 10 + id)) * run * 0.115, side * stride * 0.18)
+      foot.rotation.x = 0.23 * side * stride
     }
   }
-  private ghost(x: number, y: number, size: number, fear = 0, opacity = 1, attack = 0) {
+  private ghost(x: number, y: number, size: number, fear = 0, opacity = 1, attack = 0, turn = 0) {
+    if (opacity <= 0) return
     const { m, time: t } = this
     const g = m.get('ghost')
-    y += 13 * Math.sin(t * 4)
+    y += 11 * Math.sin(t * 2.6)
     g.setEnabled(true)
     g.position.set(x / unit, height(y) - 0.78, 0)
     g.scaling.setAll(size)
-    g.rotation.set(0.12, -0.23 * Math.sin(t * 2), 0.06 * Math.sin(t * 3))
+    g.rotation.set(0.12, turn - 0.1 * Math.sin(t * 2), 0.045 * Math.sin(t * 3))
     m.stageGhost(t, fear, opacity, attack)
+    this.c.save()
+    this.c.globalAlpha = opacity
     this.glow(x, y, 245 * size, '#5fffe853')
+    this.c.restore()
   }
   private beam(cat: number, x: number, y: number, spread: number, power = 1) {
     const { m, c } = this
@@ -365,13 +406,18 @@ class Stage {
     color.addColorStop(0.68, '#ffd6769a')
     color.addColorStop(1, '#ffca5f00')
     c.fillStyle = color
+    // Feather the edges while keeping the bright core attached to the moving glass.
+    c.globalAlpha = power * 0.16
+    for (let i = 0; i < 9; i++) {
+      const radius = spread * (0.6 + 0.08 * i)
+      c.beginPath()
+      c.moveTo(0, -9)
+      c.lineTo(length, -radius)
+      c.lineTo(length, radius)
+      c.lineTo(0, 9)
+      c.fill()
+    }
     c.globalAlpha = power
-    c.beginPath()
-    c.moveTo(0, -9)
-    c.lineTo(length, -spread)
-    c.lineTo(length, spread)
-    c.lineTo(0, 9)
-    c.fill()
     this.glow(0, 0, 100, '#ffd372a9')
     c.restore()
   }
@@ -390,94 +436,135 @@ class Stage {
       )
     }
   }
-  private sleeper(id: number, x: number, size: number) {
+  private sleeper(id: number, x: number) {
     this.actors.push(id)
     const bed = this.m.get('sleep' + id)
     bed.setEnabled(true)
-    bed.position.set(x / unit, height(614), 0)
-    bed.rotation.set(-0.83, 0.16, 0)
-    bed.scaling.setAll(1.36 * size)
-    this.text(x, 371 + Math.cos(this.time * 3) * 13, 'Z z z', 55, '#ffc6e3')
+    bed.position.set(x / unit, height(616), 0)
+    bed.rotation.set(-0.6, 0.16, 0)
+    bed.scaling.setAll(1.16)
+    bed.scaling.y *= 1 + 0.026 * Math.sin(this.time * 3)
+    this.text(x, 406 + Math.cos(this.time * 3) * 9, 'Z z z', 46, '#ffc6e3')
   }
   private teach(a: number, b: number, chapter: number, f: number, duel: boolean) {
     const { m, c, time: t } = this
     const x = -353
     let mark = 307
+    const seconds = f * LESSON_SECONDS
     if (chapter === 0) {
-      const walk = ease(f / 0.47)
-      const seek = ease((f - 0.34) / 0.38)
-      this.cat(a, x - 170 * (1 - walk), 735, 1.12, -0.76, this.still ? 0 : 1 - walk)
-      for (let i = 0; i < 3; i++) {
-        const r = (f * 3 + i / 3) % 1
-        c.strokeStyle = 'rgba(255,145,115,' + (1 - r) * 0.88 + ')'
-        c.lineWidth = 6
-        c.beginPath()
-        c.ellipse(x - 170 * (1 - walk), 735, 126 + r * 135, 27 + r * 33, 0, 0, Math.PI * 2)
-        c.stroke()
-      }
-      this.beam(a, 550, 840 - 447 * seek, 168)
-      this.ghost(mark + 96 * (1 - seek), 503, 1.14, 0.28 * seek, 0.08 + 0.92 * ease((f - 0.55) / 0.17))
-      this.text(x - 170 * (1 - walk), 304, seek > 0.7 ? '!' : '?', 66, gold)
+      const walk = ease((f - 0.09) / 0.36)
+      const aim = ease((f - 0.46) / 0.31)
+      const pos = x - 225 * (1 - walk)
+      const seen = ease((aim - 0.61) / 0.31)
+      this.cat(a, pos, 735, 1.12, -1.02 + 0.26 * walk, this.still ? 0 : 0.72 * arc(walk))
+      this.beam(a, 575, 750 - 325 * aim, 188)
+      this.ghost(mark, 498, 1.07, seen * 0.6, seen)
+      // Match the two thumb pads on the phone. Move first, then aim.
+      const moving = f < 0.45
+      const drag = moving ? arc(walk) : aim
+      const cx = -54
+      this.oval(cx, 334, 63, 63, '#10152fd9')
+      c.strokeStyle = moving ? mint : gold
+      c.lineWidth = 4
+      c.beginPath()
+      c.arc(cx, 334, 63, 0, Math.PI * 2)
+      c.stroke()
+      this.oval(cx + 34 * drag, 334 - (moving ? 0 : 15 * drag), 26, 26, moving ? mint : gold)
+      this.text(cx, 241, moving ? 'Move' : 'Aim', 43, moving ? mint : gold)
     } else if (chapter === 1) {
-      this.cat(a, x, 735, 1.12, -0.76)
-      const gx = mark + 32 * Math.sin(4 * t)
-      this.beam(a, 603, 399, 183)
-      this.ghost(gx, 503, 1.07, 0.95, 1 - 0.63 * ease((f - 0.87) / 0.12))
-      this.stars(gx, 500, 151)
-      for (let i = 0; i < 3; i++) {
-        const hit = clamp((f - 0.18 - i * 0.29) / 0.16)
-        this.text(
-          mark + (i - 1) * 79,
-          273 - 28 * arc(hit),
-          '♥',
-          60 + 22 * arc(hit),
-          hit >= 1 ? '#6b668e' : '#ff8499',
-        )
-      }
+      const gx = mark + 75 * Math.sin(f * Math.PI * 2)
+      const gy = 498 - 33 * Math.sin(f * Math.PI * 3)
+      const health = 1 - clamp((f - 0.12) / 0.67)
+      const gone = ease((f - 0.79) / 0.12)
+      this.cat(a, x, 735, 1.12, -0.76, 0, 38 * arc((f - 0.8) / 0.15))
+      this.beam(a, gx + 267, gy - 60, 188)
+      this.ghost(gx, gy, 1.07, 0.95, 1 - gone)
+      this.stars(gx, gy, 151 - 32 * gone)
+      const color = health < 0.25 ? '#ff8499' : mint
+      this.text(
+        mark,
+        249,
+        health ? Math.ceil(100 * health) + ' HP' : 'Cats win!',
+        53,
+        health ? color : gold,
+      )
+      c.fillStyle = '#0c112b'
+      c.fillRect(mark - 113, 288, 226, 24)
+      c.fillStyle = color
+      c.fillRect(mark - 108, 293, 216 * health, 14)
     } else if (chapter === 2) {
-      const sneak = ease(f / 0.34)
-      const grab = ease((f - 0.34) / 0.1)
-      const sleep = ease((f - 0.68) / 0.12)
-      const leap = arc((f - 0.32) / 0.16)
-      const gx = -465 + 389 * sneak + 172 * grab - 287 * sleep
-      if (sleep < 1) {
-        this.cat(b, mark, 735, 1.06 * (1 - sleep), -0.83 + 0.5 * grab, 0, 49 * leap)
-        if (!grab) this.beam(b, 780, 572, 91)
-      }
-      if (sleep > 0) this.sleeper(b, mark, sleep)
-      this.ghost(gx, 492 - 86 * leap, 1.05, 0, 0.49 + 0.51 * sneak, grab * (1 - sleep))
-      if (sleep) {
-        this.text(gx, 290, '+1 bell', 53, gold)
-        this.stars(gx, 304, 110)
-      } else if (grab) this.text(mark, 302, '!', 64, gold)
-      else this.text(gx, 298, 'Pounce', 46, mint)
+      // Switch to the ghost player's view. The private map always shows the ghost.
+      const dodge = ease((f - 0.32) / 0.28)
+      const glide = ease((f - 0.6) / 0.34)
+      const gx = mark + 82 * dodge - 320 * glide
+      const gy = 480 + 188 * dodge
+      this.cat(a, x, 735, 1.12, -0.76)
+      this.beam(a, 601, 390 - 140 * dodge, 157)
+      this.ghost(gx, gy, 1, 1 - dodge, 1, 0, -0.43 * arc(dodge) + 0.43 * arc(glide))
+      this.text(
+        212,
+        270,
+        dodge < 0.55 ? 'In the light!' : 'Safe in the dark',
+        49,
+        dodge < 0.55 ? gold : mint,
+      )
     } else if (chapter === 3) {
-      const rise = ease((f * LESSON_SECONDS - REVIVE) / 0.54)
+      const sneak = ease((f - 0.04) / 0.25)
+      const grab = ease((f - 0.45) / 0.095)
+      const leap = arc((f - 0.45) / 0.095)
+      const drop = ease((f - 0.63) / 0.085)
+      const retreat = ease((f - 0.68) / 0.19)
+      const gx = -440 + 477 * sneak + 56 * grab - 333 * retreat
+      if (drop < 1) {
+        this.cat(
+          b,
+          mark,
+          735,
+          1.06,
+          -0.89 + 0.64 * grab,
+          0,
+          34 * arc((f - 0.51) / 0.11),
+          sneak * (1 - drop),
+        )
+        m.puppets[b].scaling.y *= 1 - 0.4 * drop
+        m.get('head' + b).rotation.x -= 0.37 * drop
+        this.beam(b, 778, 545, 74, 1 - grab)
+      } else this.sleeper(b, mark)
+      this.ghost(gx, 494 - 94 * leap, 1.04, 0, 1, grab * (1 - drop), -0.49 * (1 - retreat))
+      if (drop > 0) {
+        this.text(gx, 289, '+1 bell', 53, gold)
+        this.stars(mark, 570, 132 + 48 * retreat)
+      } else {
+        alertBadge(c, sneak < 0.45 ? 1 : sneak < 0.87 ? 3 : 5, mark, 279, 38)
+        if (!grab) this.text(gx - 30, 290, sneak < 0.87 ? 'Get closer…' : 'Tap Pounce!', 45, mint)
+      }
+    } else if (chapter === 4) {
       if (duel) mark = 0
-      else {
-        this.cat(a, x, 735, 1.1, -0.76)
-        this.beam(a, 536, 568 - 70 * rise, 128)
+      const elapsed = seconds - (duel ? 0 : rescueStart)
+      const progress = clamp(elapsed / REVIVE)
+      const rise = ease((elapsed - REVIVE) / 0.33)
+      if (!duel) {
+        const turn = ease((seconds - 0.6) / 1.05)
+        this.cat(a, x, 735, 1.1, -0.39 - turn * 0.37)
+        this.beam(a, 536, 818 - 250 * turn - 70 * rise, 128)
       }
       this.oval(mark, 731, 162, 34, '#ff8fcd64')
-      if (rise < 1) {
-        this.sleeper(b, mark, 1 - rise)
-        c.beginPath()
-        c.arc(
-          mark,
-          592,
-          164,
-          -Math.PI / 2,
-          Math.PI * 2 * clamp((f * LESSON_SECONDS) / REVIVE) - Math.PI / 2,
-        )
-        c.lineWidth = 9
-        c.strokeStyle = mint
-        c.stroke()
+      if (progress < 1) {
+        this.sleeper(b, mark)
+        this.text(mark, 262, elapsed < 0 ? 'Aim here' : Math.ceil(REVIVE - elapsed) + 's', 54, mint)
+        c.fillStyle = '#101333'
+        c.fillRect(mark - 117, 307, 234, 26)
+        c.fillStyle = mint
+        c.fillRect(mark - 111, 313, 222 * progress, 14)
+      } else {
+        this.cat(b, mark, 735, 1.04, 0.58, 0, 45 * arc((elapsed - REVIVE) / 0.68))
+        m.puppets[b].scaling.y *= 0.6 + 0.4 * rise
+        this.stars(mark, 552, 165)
+        this.text(mark, 273, duel ? 'Awake!' : 'Thank you! ♥', 48, '#ffafce')
       }
-      if (rise > 0) this.cat(b, mark, 735, 1.04 * rise, 0.58, 0, 56 * arc((f - 0.81) / 0.2))
-      if (rise === 1) this.text(mark, 307, '♥', 69, '#ff92bd')
     } else {
       const walk = ease((f - 0.09) / 0.56)
-      const charge = ease(((f - 0.54) * LESSON_SECONDS) / REFILL)
+      const charge = ease(((f - refillStart) * LESSON_SECONDS) / REFILL)
       const pos = x + (mark - x) * walk
       this.glow(mark, 682, 235, '#50ffd382')
       c.strokeStyle = mint
@@ -492,7 +579,7 @@ class Stage {
       pump.scaling.setAll(1.15)
       if (charge === 1) this.stars(mark, 516, 154)
       this.text(mark + 225, 395, 'Oil pump', 42, mint)
-      this.cat(a, pos, 735, 1.06, -0.94 + 0.78 * charge, this.still ? 0 : arc(walk))
+      this.cat(a, pos, 735, 1.06, -1 + 0.78 * charge, this.still ? 0 : Math.sqrt(arc(walk)))
       this.beam(a, pos + 220 + 340 * charge, 598 - 100 * charge, 56 + 68 * charge, 0.38 + 0.62 * charge)
       this.oval(pos, 274, 142, 54, '#0b102bed')
       this.text(pos, 253, charge === 1 ? 'Full!' : charge ? 'Refilling' : 'Low oil', 32, cream)
@@ -529,10 +616,12 @@ class Stage {
       const selected = i === winner
       const x = xAt(i),
         hop = selected && !this.still ? arc(finish / 0.58) : 0
-      const run = this.still ? 0 : 1 - ease((elapsed - runTime + 0.82) / 0.82)
+      const run = this.still ? 0 : 1 - ease((elapsed - 0.085 * (n - 1 - i) - 1.03) / 0.65)
       const s = size * (1 - (selected ? 0 : 0.23 * win))
       if (i === runner) this.oval(x, 696, s * 155, 32, gold)
-      this.cat(p.cat, x, 692, s, -1.17 * run + 0.08 * Math.sin(t + i), run, 48 * hop)
+      const look = this.still ? 0 : Math.tanh((i - pickAt(n, winner, elapsed)) * 0.6)
+      this.cat(p.cat, x, 692, s, -1.17 * run + 0.32 * look * (1 - run), run, 48 * hop)
+      this.m.get('head' + p.cat).rotation.x += (1 - run) * 0.15
       this.text(x, 757, cats[p.cat].name, Math.min(36, spacing * 0.176), i === runner ? gold : cream)
     }
     const track = (pickAt(n, winner, elapsed) - (n - 1) / 2) * spacing

@@ -50,7 +50,7 @@ test('the east screens block beams and ordinary movement but allow a Dash escape
   assert.equal(sees(k, r.ghost, board), false)
   for (let i = 0; i < 12; i++) step(r, { x: -1 })
   assert.ok(r.ghost.x > 42.5)
-  assert.equal(r.exposure, 0)
+  assert.equal(r.hp, 100)
   assert.equal(view(r, -1).ghost.x, -100)
   step(r, { dash: true })
   assert.ok(r.dashLeft > 0)
