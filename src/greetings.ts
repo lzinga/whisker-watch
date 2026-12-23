@@ -2,7 +2,7 @@ import { distance, ray, type Actor, type Round } from './game.ts'
 import { terrain } from './layout.ts'
 
 function available(cat: Actor) {
-  return cat.online && !cat.down && !cat.caught && !cat.focus && !cat.revive && cat.fear < 2
+  return cat.online && !cat.down && !cat.caught && !cat.focus && !cat.revive && !cat.fear
 }
 
 // Decide once on the TV so a pair exchanges one greeting, even if a phone

@@ -407,8 +407,7 @@ p {
   margin: 0.42em 0 1.1em;
 }
 .compact .quiet,
-.party .quiet,
-.choice .quiet {
+.party .quiet {
   margin-top: 0.6em;
 }
 input {
@@ -499,56 +498,9 @@ small {
   font-size: 0.8em;
   line-height: 1.32;
 }
-.chooser {
-  display: grid;
-  align-items: center;
-  width: min(92vw, 59em);
-  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
-  gap: 1em;
-}
-#cats {
-  --columns: 7;
-  --cat-gap: 6px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.46em var(--cat-gap);
-}
-#cats button {
-  flex: 0 0 calc((100% + var(--cat-gap)) / var(--columns) - var(--cat-gap));
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.1em;
-  justify-items: center;
-  grid-template-rows: 1fr auto;
-  background: #070e2399;
-  border: 2px solid var(--edge);
-  border-radius: 16px;
-  font-size: min(0.83em, 1.36vw);
-  padding: 0.38em 0;
-  min-width: 0;
-}
-#cats img {
-  height: clamp(50px, 15vh, 127px);
-  max-width: 100%;
-  object-fit: contain;
-  pointer-events: none;
-}
-#cats button:disabled {
-  filter: grayscale(80%);
-  opacity: 0.48;
-}
-#cats button[aria-pressed='true'] {
-  border-color: var(--amber);
-  background: #ffcf7325;
-  color: var(--amber);
-}
 :is(#opt, #endOpt) {
   font-size: 0.92em;
   padding: 0.8em 0.7em;
-}
-#odds {
-  margin: 1em 0 1.5em;
 }
 #drawFace {
   height: min(30vh, 260px);
@@ -652,8 +604,8 @@ small {
   white-space: nowrap;
 }
 .scores {
-  top: max(1.5vh, env(safe-area-inset-top));
-  font-size: clamp(14px, 2.4vh, 24px);
+  top: max(1.5vmin, env(safe-area-inset-top));
+  font-size: clamp(14px, 2.4vmin, 24px);
   font-weight: 900;
   padding: 0.26em 1em;
   gap: 1em;
@@ -670,11 +622,11 @@ small {
   color: var(--mint);
 }
 #meter {
-  width: clamp(130px, 16vw, 230px);
-  top: max(calc(1.5vh + 3.55em), 54px);
+  width: clamp(130px, 16vmax, 230px);
+  top: max(calc(1.5vmin + 3.55em), 54px);
   height: 1.52em;
   overflow: hidden;
-  font-size: clamp(12px, 1.72vh, 18px);
+  font-size: clamp(12px, 1.72vmin, 18px);
 }
 #bar {
   position: absolute;
@@ -686,32 +638,32 @@ small {
   z-index: 1;
 }
 #mission {
-  font-size: clamp(13px, 2vh, 24px);
-  bottom: max(1.25vh, env(safe-area-inset-bottom));
+  font-size: clamp(13px, 2vmin, 24px);
+  bottom: max(1.25vmin, env(safe-area-inset-bottom));
   padding: 0.39em 1em;
 }
 #identity {
   position: absolute;
-  top: 2vh;
+  top: 2vmin;
   left: var(--safe);
   background: #101832dc;
   border: 1px solid #ffefc35c;
   border-radius: 22px;
   padding: 0.56em 1em;
-  font-size: clamp(14px, 2vh, 22px);
+  font-size: clamp(14px, 2vmin, 22px);
 }
 #pauseBtn {
   position: absolute;
-  top: max(12px, 2.8vh);
+  top: max(12px, 2.8vmin);
   right: var(--safe);
 }
 #hud {
-  --stick: clamp(88px, min(29vh, 16vw), 162px);
-  --side: max(5vw, var(--safe));
-  --bottom: max(10vh, calc(env(safe-area-inset-bottom) + 22px));
+  --stick: clamp(88px, min(29vmin, 16vmax), 162px);
+  --side: max(5vmax, var(--safe));
+  --bottom: max(10vmin, calc(env(safe-area-inset-bottom) + 22px));
 }
 #controls {
-  font-size: clamp(13px, 2.8vh, 20px);
+  font-size: clamp(13px, 2.8vmin, 20px);
 }
 #map {
   display: grid;
@@ -724,17 +676,17 @@ small {
   background: #0b112be8;
   border: 1px solid #9ebae187;
   gap: 2px;
-  font-size: clamp(11px, 2.7vh, 16px);
+  font-size: clamp(11px, 2.7vmin, 16px);
   box-shadow: 0 4px 15px #03081855;
   min-width: 66px;
   min-height: 44px;
 }
 body.spectator #map {
   top: auto;
-  bottom: max(16px, 3vh);
+  bottom: max(16px, 3vmin);
 }
 #map canvas {
-  width: clamp(76px, min(23vh, 14vw), 148px);
+  width: clamp(76px, min(23vmin, 14vmax), 148px);
   height: auto;
   border-radius: 9px;
   background: #1c2342;
@@ -746,10 +698,10 @@ body.spectator #map {
 }
 #connection {
   position: absolute;
-  top: calc(3vh + clamp(42px, 5.6vh, 56px) + 4px);
+  top: calc(3vmin + clamp(42px, 5.6vmin, 56px) + 4px);
   right: var(--safe);
   color: #c0dff3;
-  font-size: clamp(11px, 1.6vh, 16px);
+  font-size: clamp(11px, 1.6vmin, 16px);
   white-space: nowrap;
   font-weight: 700;
   text-shadow: 0 1px 3px #000;
@@ -764,12 +716,12 @@ body.spectator #map {
   border-radius: 22px;
 }
 body.play #tools {
-  top: max(12px, 2.8vh, env(safe-area-inset-top));
+  top: max(12px, 2.8vmin, env(safe-area-inset-top));
   right: var(--safe);
   gap: 8px;
 }
 body.play.spectator #tools {
-  right: calc(var(--safe) + clamp(42px, 5.6vh, 56px) + 10px);
+  right: calc(var(--safe) + clamp(42px, 5.6vmin, 56px) + 10px);
 }
 body.play #tools button {
   min-width: 42px;
@@ -922,21 +874,21 @@ body.play #tools button {
 }
 #controls.overview,
 #controls.hunter {
-  --spell: clamp(56px, min(19vh, 10vw), 112px);
-  --stick: clamp(78px, min(27vh, 13vw), 148px);
-  --side: max(2.8vw, var(--safe));
+  --spell: clamp(56px, min(19vmin, 10vmax), 112px);
+  --stick: clamp(78px, min(27vmin, 13vmax), 148px);
+  --side: max(2.8vmax, var(--safe));
 }
 #controls.hunter .power {
   right: var(--side);
   width: var(--spell);
   min-width: 0;
-  font-size: clamp(10px, min(3.2vh, 1.72vw), 18px);
+  font-size: clamp(10px, min(3.2vmin, 1.72vmax), 18px);
 }
 #controls #pounce {
   bottom: var(--bottom);
   width: calc(var(--spell) * 1.17);
 }
-#controls #pounce.ready {
+#controls :is(#pounce, #dash, #blackout).ready {
   box-shadow:
     0 0 19px #81fff5,
     0 4px #36a58c;
@@ -1011,7 +963,7 @@ body.play #tools button {
 #controls #tricks button {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: clamp(40px, 9vh, 65px);
+  width: clamp(40px, 9vmin, 65px);
   aspect-ratio: 1;
   padding: 0;
   border-radius: 50%;
@@ -1056,7 +1008,7 @@ body.play #tools button {
   color: var(--mint);
   font-weight: 900;
 }
-@media (max-height: 500px) {
+@media (max-height: 500px), (max-width: 500px) {
   #identity {
     font-size: 12px;
     padding: 0.52em 0.77em;
@@ -1070,14 +1022,14 @@ body.play #tools button {
   }
   #controls.overview,
   #controls.hunter {
-    --bottom: max(8vh, calc(env(safe-area-inset-bottom) + 8px));
+    --bottom: max(8vmin, calc(env(safe-area-inset-bottom) + 8px));
   }
 }
 /* Keep the entire floor between the controls while reading the map. */
 #controls.overview :is(#focus, #lamp) {
   width: var(--spell);
   min-width: 0;
-  font-size: clamp(10px, min(3.2vh, 1.72vw), 18px);
+  font-size: clamp(10px, min(3.2vmin, 1.72vmax), 18px);
   right: var(--side);
   bottom: calc(var(--bottom) + var(--stick) * 1.1);
 }
@@ -1094,7 +1046,7 @@ body.play #tools button {
 #stayMenu {
   margin: 0.8em 0 0.5em;
 }
-@media (max-height: 430px) {
+@media (max-height: 430px), (max-width: 430px) {
   .scores {
     gap: 0.65em;
     padding: 0.28em 0.86em;
@@ -1116,8 +1068,37 @@ body.play #tools button {
     top: 59px;
   }
 }
-#turn {
-  display: none;
+/* Landscape controls also work with the operating system locked upright. */
+body.sideways {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 100dvh;
+  height: 100dvw;
+  transform-origin: top left;
+  transform: translateX(100dvw) rotate(90deg);
+  --safe: max(16px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+}
+body.sideways #tools {
+  top: 10px;
+  gap: 6px;
+}
+body.sideways .circle {
+  width: 42px;
+}
+body.sideways #hud {
+  --bottom: max(10vmin, 24px);
+}
+body.sideways #hud :is(#map, #practiceBar) {
+  top: 9px;
+}
+body.sideways #hud .scores {
+  top: 1.5vmin;
+}
+body.sideways #hud #mission {
+  bottom: 6px;
+}
+body.sideways #hud :is(#practiceProgress, #practicePower) {
+  top: 57px;
 }
 @media (max-aspect-ratio: 1.35/1) {
   .titleMenu {
@@ -1130,31 +1111,6 @@ body.play #tools button {
     font-size: 15px;
     padding: 16px;
     border-radius: 18px;
-  }
-  .chooser {
-    width: 93vw;
-    gap: 0.8em;
-    max-height: 94vh;
-  }
-  .chooser h2 {
-    font-size: 1.45em;
-    margin-bottom: 0.36em;
-  }
-  .chooser .eyebrow {
-    font-size: 0.69em;
-    margin-bottom: 0.4em;
-  }
-  #cats {
-    --cat-gap: 3px;
-    row-gap: 0.32em;
-  }
-  #cats button {
-    padding: 0.15em 0;
-    border-radius: 10px;
-    font-size: clamp(9px, 1.39vw, 13px);
-  }
-  #cats img {
-    height: min(16vh, 7.45vw);
   }
   #tools {
     gap: 6px;
@@ -1230,44 +1186,6 @@ body.play #tools button {
   }
   .crest {
     display: none;
-  }
-  .chooser {
-    display: flex;
-    flex-direction: column;
-    gap: 1em;
-    width: 96vw;
-    padding: 1em;
-  }
-  .choice {
-    width: 100%;
-  }
-  #cats {
-    --columns: 5;
-    --cat-gap: 4px;
-    row-gap: 0.31em;
-  }
-  #cats button {
-    font-size: clamp(9px, 2.85vw, 16px);
-    padding: 0.1em 0;
-    border-radius: 10px;
-  }
-  #cats img {
-    height: 14vw;
-  }
-  #odds {
-    margin: 0.5em 0 1em;
-  }
-  #hud:has(#controls:not([hidden])) #turn {
-    z-index: 4;
-    display: grid;
-    place-items: center;
-    text-align: center;
-    position: absolute;
-    inset: 0;
-    background: #080d26e8;
-    pointer-events: auto;
-    padding: 15vw;
-    font-size: 24px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -8,7 +8,9 @@ const c = document.querySelector<HTMLCanvasElement>('#menuLight')!
 const ctx = c.getContext('2d')!
 
 export function lightTitle(now: number) {
-  if (!painting.naturalWidth || document.hidden) return
+  // The browser can report image dimensions before drawImage can copy the fur.
+  // Wait for the painting before caching any moving ears, tails or paws.
+  if (!painting.complete || !painting.naturalWidth || document.hidden) return
   if (still.matches && last === Infinity) return
   if (last !== Infinity && now - last < 30) return
   last = still.matches ? Infinity : now

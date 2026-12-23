@@ -4,7 +4,11 @@ export function tension(r: Round) {
   const nearest = Math.min(...r.keepers.filter((k) => k.online && !k.down).map((k) => distance(k, r.ghost)))
   const x = clamp((5.6 - nearest) / 4.8)
   const proximity = x * x * (3 - 2 * x)
-  const attack = r.victim >= 0 || r.lit ? 1 : nearest < 5 && (r.dash > 4.5 || r.blackout > 18) ? 0.84 : 0
+  const dash = r.dash > 4.5,
+    blackout = r.blackout > 18
+  // A distant trick stirs the score without sounding like a close pursuit.
+  const stir = Math.max(dash ? 0.36 : 0, r.trick > 5 ? 0.44 : 0, blackout ? 0.56 : 0)
+  const attack = r.victim >= 0 || r.lit ? 1 : nearest < 5 && (dash || blackout) ? 0.84 : stir
   const stakes = Math.max(
     (0.48 * r.bells) / r.goal,
     0.48 * (1 - r.hearts / r.maxHearts),
@@ -18,14 +22,14 @@ export function easePressure(current: number, target: number, dt: number) {
 }
 // Each group gets a quiet gap before the next one. Level four starts at
 // 1.8 units, just before the ghost can pounce at 1.52.
-export const intervals = [0, 1050, 800, 650, 540, 445]
+export const intervals = [0, 1100, 860, 730, 660, 570]
 export const warnings = [
   [],
   [58],
   [74, 94, 54],
   [104, 70, 82],
-  [120, 65, 72, 55, 72],
-  [136, 40, 86, 40, 76],
+  [106, 82, 68, 78, 68],
+  [116, 66, 79, 64, 79],
 ]
 export const signals = {
   storm: [68, 54, 36],

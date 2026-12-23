@@ -53,6 +53,9 @@ test('the east screens block beams and ordinary movement but allow a Dash escape
   assert.equal(r.exposure, 0)
   assert.equal(view(r, -1).ghost.x, -100)
   step(r, { dash: true })
+  assert.ok(r.dashLeft > 0)
+  for (let i = 0; i < 20; i++) step(r)
+  assert.equal(r.dashLeft, 0)
   assert.ok(r.ghost.x < 40.8)
   assert.ok(clear(r.ghost.x, r.ghost.y, 0.2, board))
   // Turn the keeper towards the landing spot. The same code should reveal it here.
@@ -62,6 +65,32 @@ test('the east screens block beams and ordinary movement but allow a Dash escape
   assert.equal(view(r, -1).ghost.x, r.ghost.x)
 })
 
+test('a single pulse charges teammates already on the pad and moves it only once', () => {
+  const r = game(8)
+  const [a, b, sleeping, away] = r.keepers
+  const [old, other] = r.active
+  const pad = layouts.grand.cells[old]
+  Object.assign(a, pad, { battery: 4 })
+  Object.assign(sleeping, pad, { battery: 2, down: true, wake: 10 })
+  Object.assign(away, pad, { battery: 1, online: false })
+  for (let i = 0; i < 20; i++) step(r)
+  Object.assign(b, pad, { battery: 7, dim: true })
+  const events = []
+  for (let i = 0; i < 19; i++) tick(r, new Map(), 1 / 60, (e) => events.push(e))
+  assert.deepEqual(
+    events.filter((e) => e.kind === 'charge'),
+    [{ kind: 'charge', only: [a.id, b.id] }],
+  )
+  for (const k of [a, b]) {
+    assert.equal(k.battery, CAPACITY)
+    assert.equal(k.refill, 0)
+    assert.ok(!k.dim)
+  }
+  assert.equal(sleeping.battery, 2)
+  assert.equal(away.battery, 1)
+  assert.notEqual(r.active[0], old)
+  assert.equal(r.active[1], other)
+})
 test('the ten sockets rotate independently with one lit charger per wing', () => {
   const r = game(),
     plan = layouts.grand

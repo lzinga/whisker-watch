@@ -2,7 +2,7 @@ import { Engine } from '@babylonjs/core/Engines/engine'
 import { Scene } from '@babylonjs/core/scene'
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import { Camera } from '@babylonjs/core/Cameras/camera'
-import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import { Color4 } from '@babylonjs/core/Maths/math.color'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { atmospherePass } from './haze.ts'
@@ -29,6 +29,8 @@ import {
   REVIVE,
   REFILL,
   lampOn,
+  lampPower,
+  rescueTarget,
 } from './game.ts'
 import type { Actor, Point, Round } from './game.ts'
 import type { ReplayFrame } from './replay.ts'
@@ -98,9 +100,14 @@ export function radar(canvas: HTMLCanvasElement, r: Round, me: number) {
   for (const i of r.active) {
     const s = stations[i]
     c.fillStyle = '#87ffda'
-    c.fillRect(s.x * sx - 0.85, s.y * sy - 0.85, 1.7, 1.7)
-    c.fillStyle = '#152240'
-    c.fillRect(s.x * sx - 0.22, s.y * sy - 0.65, 0.44, 1.3)
+    c.beginPath()
+    const x = s.x * sx,
+      y = s.y * sy
+    c.moveTo(x, y - 1.36)
+    c.bezierCurveTo(x + 0.32, y - 0.7, x + 0.93, y - 0.2, x + 0.93, y + 0.22)
+    c.arc(x, y + 0.22, 0.93, 0, Math.PI)
+    c.bezierCurveTo(x - 0.93, y - 0.2, x - 0.32, y - 0.7, x, y - 1.36)
+    c.fill()
   }
   if (r.effect >= 4) {
     const p = targets[r.effect]
@@ -419,6 +426,62 @@ export class Museum {
     c.position.set(x, z + 40 * tilt, -y - 40 * Math.sqrt(1 - tilt * tilt))
     c.setTarget(new Vector3(x, z, -y))
   }
+  // The TV prologue and Cat Studio share the same models and portrait light.
+  setStage(active: boolean) {
+    this.rings.flush()
+    this.park.enable(false)
+    this.get('gallery').setEnabled(!active)
+    this.get('grand').setEnabled(false)
+    for (const [name, mesh] of this.models) {
+      if (/^(shuttle|display|wisp|sleep|gate|cell)\d+$/.test(name) || name === 'ghost')
+        mesh.setEnabled(!active && name.startsWith('shuttle'))
+    }
+    this.coats.setFloat('kind', active ? -1 : 0).setFloat('park', 0)
+    for (const [i, root] of this.puppets.entries()) {
+      root.setEnabled(false)
+      root.position.setAll(0)
+      root.rotation.setAll(0)
+      root.scaling.setAll(1)
+      for (const mesh of root.getChildMeshes()) {
+        mesh.rotation.setAll(0)
+        mesh.position.setAll(0)
+      }
+      this.restPose(i)
+      this.faces.get('head' + i)!.reset()
+    }
+    this.reset()
+  }
+  stageFace(index: number, blink: number, gaze: number, twitch: number) {
+    const face = this.faces.get('head' + index)!
+    face.blink = blink
+    face.gaze = gaze
+    face.twitch = twitch
+  }
+  private stageExpression = new Vector4()
+  stageGhost(t: number, fear: number, opacity: number, attack: number) {
+    this.stageExpression.set(Math.max(0, 1 - Math.abs((t % 3.8) - 2.8) * 10), fear, 0, -0.5)
+    this.spirit
+      .setFloat('time', t)
+      .setFloat('opacity', opacity)
+      .setFloat('surge', 0.15)
+      .setFloat('attack', attack)
+      .setFloat('tailTurn', 0)
+      .setVector4('expression', this.stageExpression)
+    for (const [i, hand] of this.hands.entries()) {
+      const side = i ? 1 : -1
+      hand.position.set(
+        side * 0.43 + 0.27 * attack,
+        0.77 + 0.085 * Math.sin(t * 5 + i) + 0.15 * fear,
+        -0.12 - 0.24 * attack,
+      )
+      hand.scaling.setAll(1)
+      hand.rotation.set(0, side * 0.08, side * (0.27 * Math.sin(t * 6) + fear))
+    }
+  }
+  lantern(cat: number) {
+    const paw = this.get('paw' + cat + '_-1')
+    return Vector3.TransformCoordinates(this.glass[cat], paw.computeWorldMatrix(true))
+  }
   private layeredMasks = new Map<string, Float32Array>()
   private paletteSource = new Map<Mesh, Float32Array>()
   private shown = -1
@@ -428,25 +491,11 @@ export class Museum {
     const palette = JSON.stringify(cat)
     if (this.shown !== index) {
       this.closePortrait()
-      this.rings.flush()
       this.shown = index
-      this.get('gallery').setEnabled(false)
-      this.get('grand').setEnabled(false)
-      this.park.enable(false)
-      for (const [name, m] of this.models)
-        if (/^(shuttle|display|wisp|sleep|gate|cell)\d+$/.test(name) || name === 'ghost')
-          m.setEnabled(false)
-      this.coats.setFloat('kind', -1).setFloat('park', 0)
+      this.setStage(true)
       root.setEnabled(true)
-      root.position.setAll(0)
-      root.scaling.setAll(1)
-      root.rotation.setAll(0)
-      for (const mesh of root.getChildMeshes() as Mesh[]) {
-        mesh.rotation.setAll(0)
-        mesh.position.setAll(0)
+      for (const mesh of root.getChildMeshes() as Mesh[])
         this.paletteSource.set(mesh, Float32Array.from(mesh.getVerticesData('color')!))
-      }
-      this.restPose(index)
       this.engine.setSize(canvas.width, canvas.height)
       this.frame(0, 0, 2.19, 0.155, 0.925)
     }
@@ -484,10 +533,8 @@ export class Museum {
     this.puppets[this.shown].setEnabled(false)
     for (const [m, base] of this.paletteSource) m.setVerticesData('color', base, false, 4)
     this.paletteSource.clear()
-    this.get('gallery').setEnabled(true)
-    for (let i = 0; i < 3; i++) this.get('shuttle' + i).setEnabled(true)
+    this.setStage(false)
     this.ctx.canvas.width = 0
-    this.coats.setFloat('kind', 0)
     this.shown = -1
     this.lastPaint = ''
   }
@@ -532,9 +579,12 @@ export class Museum {
     if (this.stalledFrames >= 8) this.downsample = true
     if (this.stalledFrames <= 1) this.downsample = false
     const economy = this.low || this.slowFrames >= 15 || this.downsample
-    const pixel = Math.min(economy ? 0.94 : 1.65, devicePixelRatio, (economy ? 1040 : 1850) / innerWidth)
-    const w = Math.round(innerWidth * pixel),
-      h = Math.round(innerHeight * pixel)
+    const sideways = document.body.classList.contains('sideways')
+    const screenW = sideways ? innerHeight : innerWidth,
+      screenH = sideways ? innerWidth : innerHeight
+    const pixel = Math.min(economy ? 0.94 : 1.65, devicePixelRatio, (economy ? 1040 : 1850) / screenW)
+    const w = Math.round(screenW * pixel),
+      h = Math.round(screenH * pixel)
     if (c.canvas.width !== w || c.canvas.height !== h) {
       c.canvas.width = w
       c.canvas.height = h
@@ -651,7 +701,7 @@ export class Museum {
       movement.push({ x: car.x, y: -car.z })
     }
     const lights = cats.map(() => 0)
-    for (const k of r.keepers) if (k.online && lampOn(k) && !k.down) lights[k.cat] = 1
+    for (const k of r.keepers) lights[k.cat] = lampPower(k)
     this.coats.setFloats('burning', lights)
     for (const [i, cat] of this.puppets.entries()) {
       cat.setEnabled(false)
@@ -676,7 +726,7 @@ export class Museum {
         const bed = this.get('sleep' + k.cat)
         bed.setEnabled(true)
         bed.position.set(k.x + 0.05 * drop, deck + 0.062 + 0.16 * drop, -k.y)
-        bed.rotation.z = 0.14 * drop
+        bed.rotation.set(0, 0, 0.14 * drop)
         bed.scaling.set(1 + 0.05 * cushion, 1 + 0.044 * Math.sin(3 * t) + 0.08 * drop - 0.11 * cushion, 1)
         // Let the spirit lift off the shoulders just as the paws touch down.
         const rise = ease((age - 0.15) / 0.65)
@@ -777,8 +827,7 @@ export class Museum {
     // Do this after the pose so the light follows the current step and grip.
     for (const k of team) {
       if (k.down) continue
-      const paw = this.get('paw' + k.cat + '_-1')
-      const v = Vector3.TransformCoordinates(this.glass[k.cat], paw.computeWorldMatrix(true))
+      const v = this.lantern(k.cat)
       this.light.emitters[k.cat] = { x: v.x, y: -v.z - (v.y * vertical) / tilt }
     }
     this.light.update(r, me, now)
@@ -806,8 +855,9 @@ export class Museum {
     for (const [i, s] of stations.entries()) {
       const m = this.get('cell' + i)
       m.setEnabled(r.active.includes(i))
-      m.position.set(s.x, 0.21 + 0.073 * Math.sin(2 * t + i), -s.y)
-      m.rotation.y = 1.35 * t
+      m.position.set(s.x, 0.04, -s.y + 0.57)
+      m.rotation.y = -0.15
+      m.scaling.setAll(full ? 1.16 : 0.96)
     }
     for (const [i, s] of exhibits.entries()) {
       const m = this.get('display' + i)
@@ -851,8 +901,10 @@ export class Museum {
     for (const k of team)
       if (lampOn(k)) {
         const source = this.light.emitters[k.cat]
+        c.globalAlpha = lampPower(k)
         glow(c, px(source), py(source), scale * 0.48, '#ffad396c')
         glow(c, px(source), py(source), scale * 0.114, '#fff4b3b4')
+        c.globalAlpha = 1
       }
     atmospherePass(c, hall, this.park, px, py, scale, t, this.power, economy)
     if (!r.dark) {
@@ -889,7 +941,17 @@ export class Museum {
       const s = stations[i]
       glow(c, px(s), py(s, 0.45), scale * 1.44, '#33e7cb64')
       ring(s, 1.02 + 0.04 * Math.sin(t * 4), '#6ff5dc', 0.046)
-      label(s, 'ϟ', mint, 0.46, 0.66)
+      if (!self || distance(self, s) > 1.05) {
+        const height = py(s, 1.92) < 78 * pixel ? -0.93 : 1.92
+        label(s, full || closeUp ? 'Oil' : 'Oil pump', mint, height, 0.36)
+      }
+    }
+    if (self && !full && !closeUp && !self.down && !self.caught) {
+      for (const i of hall.rails.keys()) {
+        const deck = movement[i]
+        const d = distance(self, deck)
+        if (d > 1.1 && d < 4.5) label(deck, 'Ride', gold, 0.84, 0.28)
+      }
     }
     if (r.effect >= 0) {
       const s = targets[r.effect]
@@ -907,7 +969,13 @@ export class Museum {
       if (k.down) {
         label(
           k,
-          k.wake ? 'Wake ' + k.wake.toFixed(1) : k.meow > 2.7 ? 'MEOW!' : k.revive ? 'Reviving…' : 'Z z z',
+          k.meow > 2.7
+            ? 'MEOW!'
+            : k.revive
+              ? 'Reviving…'
+              : k.wake
+                ? 'Wake in ' + Math.ceil(k.wake) + 's'
+                : 'Z z z',
           '#fcaed8',
           1.65,
           0.34,
@@ -944,6 +1012,7 @@ export class Museum {
         c.fillStyle = k.battery < 7 ? '#ff7063' : lampOn(k) ? gold : '#a8c4dc'
         c.fillRect(left, y, (width * k.battery) / CAPACITY, 5 * pixel)
         if (!lampOn(k)) label(k, 'OFF', '#accce9', 3.85)
+        else if (!k.battery) label(k, 'DIM', gold, 3.85)
         if (lampOn(k)) {
           c.beginPath()
           const source = this.light.emitters[k.cat]
@@ -988,9 +1057,11 @@ export class Museum {
       if (r.escape) ring(g, 0.9, '#cbbcff', 0.053, r.escape / 2.25)
       if (r.dash > 4.6 && !gentle.matches) {
         const fade = (r.dash - 4.6) / 0.4
+        const trail = Math.min(1, (5 - r.dash) / 0.18)
         for (let j = 1; j <= 9; j++) {
-          const q = { x: g.x - 0.21 * j * Math.cos(g.a), y: g.y - 0.21 * j * Math.sin(g.a) }
-          c.globalAlpha = fade * (1 - j / 10)
+          const d = trail * 0.21 * j
+          const q = { x: g.x - d * Math.cos(g.a), y: g.y - d * Math.sin(g.a) }
+          c.globalAlpha = fade * trail * (1 - j / 10)
           glow(c, px(q), py(q, 0.63), 0.41 * scale, '#8affeaeb')
         }
         c.globalAlpha = 1
@@ -1013,17 +1084,19 @@ export class Museum {
         c.restore()
       }
     }
-    if (self && !full && !self.down && !closeUp) {
-      const rescue = team.filter((k) => k.down)
-      const goal = (self.battery >= 7 && rescue.length ? rescue : r.active.map((i) => stations[i])).sort(
-        (a, b) => distance(self, a) - distance(self, b),
-      )[0]
+    if (self && !hunter && !full && !self.down && !self.caught && !closeUp) {
+      const rescue = rescueTarget(r, self)
+      const goal =
+        rescue ??
+        (self.battery < 7
+          ? r.active.map((i) => stations[i]).sort((a, b) => distance(self, a) - distance(self, b))[0]
+          : undefined)
       if (goal && distance(goal, self) > 2.2) {
         const angle = Math.atan2((goal.y - self.y) * tilt, goal.x - self.x)
         c.save()
         c.translate(px(self), py(self))
         c.rotate(angle)
-        c.fillStyle = rescue.some((k) => k === goal) ? '#ff9abc' : mint
+        c.fillStyle = rescue ? '#ff9abc' : mint
         c.beginPath()
         c.moveTo(1.67 * scale, 0)
         c.lineTo(1.5 * scale, -0.085 * scale)

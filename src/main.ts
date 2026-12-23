@@ -1,22 +1,30 @@
 import './style.css'
 import './lobby.css'
+import './opening.css'
+import { Opening } from './opening.ts'
 import { Practice } from './practice.ts'
 import { Tour } from './tour.ts'
 import { lightTitle } from './title.ts'
 import QRCode from 'qrcode'
 import cats from './cats.json'
-import { controls } from './touch.ts'
+import { controls, playDelta } from './touch.ts'
 import { intervals } from './feedback.ts'
-import { sizeFor, titles, attractions, floorTilt, terrain, type Variant } from './layout.ts'
+import { layouts, sizeFor, titles, attractions, floorTilt, terrain, type Variant } from './layout.ts'
 import {
   idle,
   lampRate,
+  isDuel,
+  crowded,
+  rescueTarget,
   CAPACITY,
   HEART,
   REVIVE,
   REFILL,
   POUNCE,
   pounceTarget,
+  onShuttle,
+  shuttle,
+  distance,
   targets,
   sees,
   type SoundEvent,
@@ -36,13 +44,13 @@ const show = (id: string, on: boolean) => {
 const code = el<HTMLInputElement>('code')
 const dialog = el<HTMLDialogElement>('dialog')
 const sound = new Sound()
+const opening = new Opening()
 const tour = new Tour(sound)
 let room: Room | undefined, museum: Museum | undefined
 let practice: Practice | undefined
 let mode = '',
   key = '',
   wide = false,
-  drawStep = -1,
   invite = '',
   failure = ''
 let busy: Promise<void> | undefined
@@ -96,24 +104,38 @@ function models() {
       })
   return busy
 }
+// Rotate only the game when the browser stays portrait. A real rotation
+// restores the normal layout immediately, without a fullscreen request.
+function fitPhone() {
+  const sideways = mode === 'hud' && !room?.host && innerWidth < innerHeight
+  if (document.body.classList.contains('sideways') === sideways) return false
+  document.body.classList.toggle('sideways', sideways)
+  return true
+}
+window.addEventListener('resize', () => {
+  if (fitPhone()) resetInput()
+})
 function screen(name: string) {
   if (name === mode) return
   if (dialog.open) dialog.close()
+  if (mode === 'draw') opening.close(museum)
   mode = name
+  fitPhone()
   for (const e of document.querySelectorAll<HTMLElement>('.screen, #hud')) e.hidden = e.id !== mode
   show('tools', name !== 'draw' && name !== 'replay')
   show('menuMusic', name === 'home')
   if (name === 'home' && sound.settings.music) sound.unlock('menu')
+  const showtime = name === 'draw' && !!room?.host
+  document.body.classList.toggle('presenting', showtime)
   const game = name === 'hud' || name === 'replay'
   document.body.classList.toggle('play', game)
   document.body.classList.toggle('spectator', !!room?.host)
-  show('backdrop', !game)
+  show('backdrop', !game && !showtime)
   el('backdrop').classList.toggle('soft', name !== 'home')
-  show('world', game)
-  show('effects', game)
+  show('world', game || showtime)
+  show('effects', game || showtime)
   wide = false
   el('controls').classList.remove('overview')
-  drawStep = -1
   resetInput()
 }
 let simulation: number | undefined
@@ -248,7 +270,9 @@ function refresh() {
       text(
         'hint',
         canStart
-          ? 'Steal ' + active.length + ' bells or put every keeper to sleep. Keepers win at dawn.'
+          ? 'Ghost, steal ' +
+              active.length +
+              ' bells. Cats, drain the ghost’s hearts or survive until dawn.'
           : active.length
             ? 'One more phone and the hunt can begin!'
             : 'Join with two or more phones to start.',
@@ -304,8 +328,6 @@ function refresh() {
       cat = cats[r.ghost.cat]
     if (stage === 'draw') {
       screen('draw')
-      text('role', 'Who will haunt?')
-      text('advice', pool)
     } else if (stage === 'hunt') {
       screen('hud')
       show('controls', !host)
@@ -395,35 +417,9 @@ function replayFrame(now: number) {
 button('watchAgain').onclick = playReplay
 button('skipReplay').onclick = finishReplay
 
-function draw() {
-  if (!room || !museum || !room.state.round) return
-  const { state, me, host } = room,
-    r = state.round!
-  const reveal = state.delay <= 1.62
-  const step = reveal ? 19 : Math.floor(9 * (3.6 - state.delay))
-  if (step === drawStep) return
-  drawStep = step
-  const pool = state.players.filter((p) => p.volunteer)
-  const list = pool.length ? pool : state.players
-  const winner = cats[r.ghost.cat]
-  const who = host ? r.ghost.cat : (state.players.find((p) => p.id === me)?.cat ?? 0)
-  el<HTMLImageElement>('drawFace').src = museum.photos[reveal ? who : (list[step % list.length]?.cat ?? 0)]
-  if (!reveal) {
-    sound.note(450 + step * 32, 330, 0.104, 0, 0.068, 'triangle')
-    sound.note(1460 + step * 24, 1270, 0.073, 0, 0.03)
-    return
-  }
-  const ghost = me === r.ghostId
-  text('role', host ? winner.name + ' haunts!' : ghost ? 'You’re the ghost!' : 'You’re a keeper!')
-  text(
-    'advice',
-    host
-      ? 'Keepers win at sunrise. The ghost needs ' + r.goal + ' bells.'
-      : ghost
-        ? 'Sneak close and tap Pounce. Steal ' + r.goal + ' bells.'
-        : 'Survive until sunrise or drain the ghost’s hearts.',
-  )
-  sound.cue({ kind: ghost || host ? 'bell' : 'revive' }, false)
+button('skipIntro').onclick = () => {
+  if (room?.host) room.skipIntro()
+  else room?.do({ type: 'skipIntro' })
 }
 const tricks = targets.map((_, i) => {
   const target = document.createElement('button')
@@ -491,7 +487,7 @@ function hunt(now: number) {
   const ghost = me === r.ghostId,
     sec = Math.ceil(r.time)
   text('clock', Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'))
-  text('keepers', 'Bells  ' + r.bells + '/' + r.goal)
+  text('keepers', (ghost ? 'Bells ' : 'Bells stolen ') + r.bells + '/' + r.goal)
   text('haunted', '♥'.repeat(r.hearts) + '♡'.repeat(r.maxHearts - r.hearts))
   el('haunted').setAttribute('aria-label', 'Ghost hearts remaining ' + r.hearts)
   el('clock').classList.toggle('urgent', r.time <= 30)
@@ -511,7 +507,7 @@ function hunt(now: number) {
       : 'Survive until sunrise or drain the ghost’s hearts'
   if (asleep.length)
     goal = (r.lastStand ? 'Last keeper · ' : '') + 'Wake ' + cats[asleep[0].cat].name + ' with your light'
-  if (asleep.length === 1 && asleep[0].wake) goal = 'Waking up in ' + asleep[0].wake.toFixed(1) + 's'
+  if (asleep.length === 1 && isDuel(r)) goal = 'Waking up in ' + asleep[0].wake.toFixed(1) + 's'
   if (r.dark) goal = 'Lights out!'
   if (r.escape) goal = 'Ghost protected · ' + r.escape.toFixed(1) + 's'
   if (victim) goal = cats[victim.cat].name + ' grabbed! · ' + grab + 's'
@@ -519,19 +515,21 @@ function hunt(now: number) {
     const target = pounceTarget(r)
     const ready = !!target
     button('pounce').classList.toggle('ready', ready)
-    goal = ready
-      ? 'Pounce on ' + cats[target.cat].name + '!'
-      : r.escape
-        ? 'Protected · Dash away!'
-        : r.lit
-          ? 'In the light · Get away!'
-          : victim
-            ? 'Grabbing ' + cats[victim.cat].name + ' · ' + grab + 's'
-            : r.trick
-              ? 'Tricks ready in ' + Math.ceil(r.trick) + 's'
-              : r.variant === 'waves'
-                ? 'Tap a ride to haunt it or a gate to slam it'
-                : 'Tap a display to rattle it or a gate to slam it'
+    const suggestBlackout = r.lit && !r.escape && !r.blackout
+    const suggestDash = !!(r.escape || r.lit) && !r.dash && !suggestBlackout
+    button('blackout').classList.toggle('ready', suggestBlackout)
+    button('dash').classList.toggle('ready', suggestDash)
+    if (ready) goal = 'Pounce on ' + cats[target.cat].name + '!'
+    else if (suggestBlackout) goal = 'Tap Blackout to cut nearby beams!'
+    else if (suggestDash) goal = 'Tap Dash to escape the light!'
+    else if (r.escape) goal = 'Protected · Slip behind cover!'
+    else if (r.lit) goal = 'Get behind cover to escape the light!'
+    else if (victim) goal = 'Grabbing ' + cats[victim.cat].name + ' · ' + grab + 's'
+    else if (r.trick) goal = 'Tricks ready in ' + Math.ceil(r.trick) + 's'
+    else if (r.variant === 'waves') goal = 'Tap a ride to haunt it or a gate to slam it'
+    else goal = 'Tap a display to rattle it or a gate to slam it'
+    if (!ready && !victim && !r.lit && !r.escape && r.duration - r.time < 6)
+      goal = 'Get close and pounce to steal ' + r.goal + ' bells'
     for (const action of ['pounce', 'dash', 'blackout'] as const) {
       const cd = action === 'pounce' ? Math.max(r.pounce, r.escape) : r[action]
       cooldown(action, cd, action === 'pounce' ? !ready : action === 'blackout' && caught)
@@ -549,33 +547,50 @@ function hunt(now: number) {
       cooldown('meow', k.meow)
       meter = 'Revival · ' + percent(k.revive / REVIVE)
       fill = k.revive / REVIVE
-      goal = k.wake
-        ? 'Waking up in ' + k.wake.toFixed(1) + 's'
-        : k.revive
-          ? 'Your friends are waking you!'
-          : 'Float nearby · Meow for help'
+      goal = k.revive
+        ? 'Your friends are waking you!'
+        : isDuel(r)
+          ? 'Waking up in ' + k.wake.toFixed(1) + 's'
+          : 'Meow for help · Wake in ' + Math.ceil(k.wake) + 's'
     } else {
       fill = k.battery / CAPACITY
-      meter = 'Battery  ' + percent(fill)
       const off = room.motion.lampOff(k, input)
-      const blocked = !!k.out || !k.battery || k.caught || !k.online
-      touch.light(off, blocked)
+      meter = !k.battery && !k.out && !off ? 'Dim · No oil' : 'Lamp oil  ' + percent(fill)
+      const blocked = !!k.out || k.caught || !k.online
+      touch.light(off, blocked || !k.battery)
       button('lamp').setAttribute('aria-pressed', String(!off))
       const label = button('lamp').querySelector('b')!,
-        value = k.out ? 'Out' : !k.battery ? 'Empty' : off ? 'Light on' : 'Light off'
+        value = k.out ? 'Out' : off ? 'Light on' : 'Light off'
       if (label.textContent !== value) label.textContent = value
       button('lamp').disabled = blocked
-      if (!asleep.length && !victim && !r.dark && !r.escape)
-        goal =
-          k.fear >= 4
-            ? 'Very close! Aim your light'
-            : k.fear
-              ? 'Ghost nearby · Warn your team'
-              : 'Shine on the ghost or survive till dawn'
+      const hall = layouts[r.variant]
+      const pumpDistance = Math.min(
+        distance(k, hall.cells[r.active[0]]),
+        distance(k, hall.cells[r.active[1]]),
+      )
+      if (!asleep.length && !victim && !r.dark && !r.escape) {
+        if (k.fear) goal = k.fear >= 4 ? 'Danger! Aim your light' : 'Ghost nearby · Sweep your light'
+        else if (pumpDistance < 1.05) goal = 'Oil pump · Lantern full'
+        else if (hall.rails.some((_, i) => onShuttle(k, shuttle(i, r.time, r.duration, hall))))
+          goal = 'Riding · Walk off anytime'
+        else if (r.duration - r.time < 5) goal = 'Hunt anywhere · Aim your light at the ghost'
+        else goal = 'Hold your light on the ghost to drain its hearts'
+      }
       if (k.safe) goal = 'Protected · ' + k.safe.toFixed(1) + 's'
-      if (k.battery < 7) goal = 'Follow the mint arrow to recharge'
-      if (off && k.battery > 0) goal = 'Light off · Saving battery'
-      if (k.refill) goal = 'Recharging · ' + percent(k.refill / REFILL)
+      if (off && k.battery > 0) goal = 'Light off · Saving oil'
+      const friend = rescueTarget(r, k)
+      if (k.battery < 7 && !friend)
+        goal = pumpDistance <= 2.2 ? 'Stand in the green ring for oil' : 'Low oil · Follow the green arrow'
+      if (friend) {
+        const name = cats[friend.cat].name
+        if (off) goal = 'Turn on your light to help ' + name
+        else if (friend.caught) goal = 'Sweep your light around ' + name + ' to break the grab!'
+        else if (!victim && !r.dark && !r.escape)
+          goal = (r.lastStand ? 'Last keeper · ' : '') + 'Shine on ' + name + ' to wake them'
+      }
+      if (!off && !r.escape && r.lit && r.ghost.x >= 0 && sees(k, r.ghost, terrain(r)))
+        goal = crowded(r) ? 'Hit! Keep the ghost in the bright center' : 'You hit the ghost! Keep aiming'
+      if (k.refill) goal = 'Filling lantern · ' + percent(k.refill / REFILL)
       if (k.out) goal = 'Light disabled · ' + k.out.toFixed(1) + 's'
       if (k.caught) goal = 'Grabbed! · ' + grab + 's'
     }
@@ -644,16 +659,20 @@ function frame(now: number) {
       const left = Math.ceil(cat.battery / lampRate(cat))
       text(
         'practiceLevel',
-        cat.refill ? 'Charging…' : empty ? 'Empty' : lens + ' · ' + (unlimited ? '∞' : left + 's'),
+        cat.refill
+          ? 'Refilling…'
+          : empty && !cat.dim
+            ? 'Dim · No oil'
+            : lens + ' · ' + (unlimited ? '∞' : left + 's'),
       )
       el('practiceFill').style.width = (100 * cat.battery) / CAPACITY + '%'
       el('practiceFill').classList.toggle('low', cat.battery <= 6)
       button('practiceRefill').disabled = unlimited || cat.battery === CAPACITY
       touch.light(cat.dim, empty || busy)
-      button('lamp').disabled = empty || busy
-      button('lamp').setAttribute('aria-pressed', String(!cat.dim && !empty))
+      button('lamp').disabled = busy
+      button('lamp').setAttribute('aria-pressed', String(!cat.dim))
       const lamp = button('lamp').querySelector('b')!
-      const label = empty ? 'Empty' : cat.dim ? 'Light on' : 'Light off'
+      const label = cat.dim ? 'Light on' : 'Light off'
       if (lamp.textContent !== label) lamp.textContent = label
       sound.update(state, 0, now)
       sound.feedback.update(cat.fear, now, true)
@@ -671,7 +690,8 @@ function frame(now: number) {
   sound.update(room.state, room.me, now, now - room.lastContact)
   quality(now)
   if (mode === 'replay') replayFrame(now)
-  if (mode === 'draw') draw()
+  if (mode === 'draw' && museum && room.state.round)
+    opening.frame(museum, room.state, room.me, leader(room.state) === room.me, sound)
   if (mode === 'hud' && (!dialog.open || room.host)) hunt(now)
 }
 window.addEventListener('orientationchange', resetInput)
@@ -885,8 +905,10 @@ window.addEventListener('pointermove', (e) => {
   if ((e.target as HTMLElement).closest('button,select,#practiceBar')) return
   const { x, y, width } = museum.anchor
   const tilt = floorTilt(wide)
-  const dx = e.clientX - innerWidth / 2 - ((practice.cat.x - x) * innerWidth) / width
-  const dy = e.clientY - innerHeight / 2 - ((practice.cat.y - y) * tilt * innerWidth) / width
+  const point = playDelta(e.clientX - innerWidth / 2, e.clientY - innerHeight / 2)
+  const scale = el('world').clientWidth / width
+  const dx = point.x - (practice.cat.x - x) * scale
+  const dy = point.y - (practice.cat.y - y) * tilt * scale
   if (Math.hypot(dx, dy) > 10) practice.aim(Math.atan2(dy, dx * tilt))
 })
 button('host').onclick = () => open(true)
@@ -931,6 +953,11 @@ button('map').onclick = () => {
 window.addEventListener('blur', resetInput)
 window.addEventListener('keydown', (e) => {
   if (dialog.open) return
+  if (mode === 'draw' && !button('skipIntro').hidden && ['Escape', 'Enter', ' '].includes(e.key)) {
+    e.preventDefault()
+    if (!e.repeat) button('skipIntro').click()
+    return
+  }
   if (mode === 'replay' && ['Escape', 'Enter', ' '].includes(e.key)) {
     e.preventDefault()
     finishReplay()

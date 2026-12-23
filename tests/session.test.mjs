@@ -25,7 +25,7 @@ test('eight players can complete repeated hunts with no out-of-bounds or stale s
     assert.equal(r.keepers.length, 7)
     assert.equal(r.time, 240)
     assert.equal(r.bells, 0)
-    assert.equal(r.hearts, 5)
+    assert.equal(r.hearts, 8)
     for (let frame = 0; frame < 14402 && !r.result; frame++) {
       if (frame % 140 === 0) {
         for (const c of inputs.values()) {
@@ -39,7 +39,10 @@ test('eight players can complete repeated hunts with no out-of-bounds or stale s
       inputs.get(r.ghostId).trick = frame % 1080 === 0 ? 4 : -1
       tick(r, inputs, 1 / 60, () => {})
       if (frame % 30 === 0) {
-        for (const a of [r.ghost, ...r.keepers]) assert.ok(clear(a.x, a.y, 0.2, terrain(r)))
+        // The ghost can be inside a thin wall in flight. The landing must be clear.
+        const g = r.ghost
+        assert.ok(clear(g.x + Math.cos(g.a) * r.dashLeft, g.y + Math.sin(g.a) * r.dashLeft, 0.2, terrain(r)))
+        for (const a of r.keepers) assert.ok(clear(a.x, a.y, 0.2, terrain(r)))
       }
     }
     assert.ok(r.result)

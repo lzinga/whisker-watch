@@ -12,6 +12,8 @@ import {
   clear,
   ray,
   sees,
+  beamStrength,
+  rescueTarget,
   view,
   tick,
   stations,
@@ -79,6 +81,18 @@ for (const name of ['Marley', 'Mochi', 'Sushi', 'Bramble', 'Butternut', 'Mittens
     s[7].volunteer = true
     assert.equal(createRound(s, () => 0, 'waves').ghost.cat, cat)
   })
+test('a shuttle carries a centered keeper slowly while the rim and ghost stay still', () => {
+  const r = round(3)
+  const start = shuttle(0, r.time, r.duration)
+  place(r.ghost, start)
+  place(r.keepers[0], start)
+  place(r.keepers[1], { x: start.x, y: start.y + 0.52 })
+  run(r, 1)
+  assert.ok(Math.abs(r.keepers[0].x - start.x - 0.9) < 1e-5)
+  assert.equal(r.keepers[1].x, start.x)
+  assert.equal(r.ghost.x, start.x)
+})
+
 test('all spawns, charging stations and shuttle routes are on the floor', () => {
   for (let n = 2; n <= 8; n++) {
     const r = round(n)
@@ -237,9 +251,10 @@ test('speed, lives, exposure, pounce and clock scale by lobby size', () => {
     [2, 2, 2.5, 120],
     [3, 3, 2, 180],
     [4, 3, 1.8, 180],
-    [5, 4, 1.6, 180],
+    [5, 5, 1.6, 180],
     [6, 5, 1.4, 240],
-    [8, 5, 1.4, 240],
+    [7, 7, 1.4, 240],
+    [8, 8, 1.4, 240],
   ]) {
     const r = round(players)
     assert.deepEqual([r.hearts, r.goal, r.hold, r.time], [max, players, hold, time])
@@ -252,20 +267,79 @@ test('speed, lives, exposure, pounce and clock scale by lobby size', () => {
 test('extra beams are capped, shield blocks chain hits and losing a heart refreshes Dash', () => {
   const r = round(8)
   for (const p of r.keepers) place(p, { x: 1.4, y: 2 })
-  place(r.ghost, { x: 4, y: 2 })
+  place(r.ghost, { x: 1.4, y: 2 })
   r.dash = 5
   run(r, 1)
-  assert.equal(r.hearts, 5)
+  assert.equal(r.hearts, 8)
   assert.ok(Math.abs(r.exposure - 1.4) < 0.001)
   run(r, 0.1)
-  assert.equal(r.hearts, 4)
+  assert.equal(r.hearts, 7)
   assert.equal(r.dash, 0)
   assert.ok(r.escape > 2)
   run(r, 2)
   assert.equal(r.exposure, 0)
-  run(r, 15)
+  run(r, 24)
   assert.equal(r.hearts, 0)
   assert.ok(r.win)
+})
+test('a glancing hit in a crowd does less damage but still blocks Pounce and breaks a grab', () => {
+  const hit = (players, a) => {
+    const r = round(players)
+    for (const k of r.keepers) k.dim = true
+    const [k] = r.keepers
+    place(r.ghost, { x: 3, y: 2 })
+    place(k, { x: 1.6, y: 2 }, a)
+    k.dim = false
+    run(r, 0.5, { 0: { pounce: true } })
+    assert.equal(r.victim, -1)
+    assert.ok(r.lit)
+    return r
+  }
+  assert.equal(hit(5, 0.53).exposure, hit(5, 0).exposure)
+  const r = hit(8, 0.53)
+  assert.ok(r.exposure > 0 && r.exposure < hit(8, 0).exposure)
+  const [k, helper] = r.keepers
+  k.dim = true
+  run(r, 0.1, { 0: { pounce: true } })
+  assert.equal(r.victim, k.id)
+  place(helper, { x: 1.4, y: 2 }, 0.53)
+  helper.dim = false
+  const events = run(r, 0.1)
+  assert.ok(events.some((e) => e.kind === 'save'))
+  assert.equal(r.victim, -1)
+})
+test('a reserve beam can follow the rescue cue without revealing the ghost', () => {
+  const r = round(8)
+  const [k, far, near, grabbed] = r.keepers
+  place(k, { x: 1, y: 2 })
+  k.battery = 0
+  Object.assign(far, { x: 12, y: 2, down: true })
+  assert.equal(rescueTarget(r, k), undefined)
+  Object.assign(near, { x: 3, y: 2, down: true })
+  assert.equal(rescueTarget(r, k), near)
+  Object.assign(grabbed, { x: 5, y: 2, caught: true })
+  const phone = view(r, k.id)
+  assert.ok(phone.ghost.x < 0)
+  assert.equal(rescueTarget(phone, k).id, grabbed.id)
+  grabbed.online = false
+  near.down = false
+  r.lastStand = true
+  assert.equal(rescueTarget(r, k), far)
+})
+test('a forgotten teammate wakes after 18 seconds with protection and the ghost keeps the bell', () => {
+  const r = round(8)
+  const [k] = r.keepers
+  for (const p of r.keepers) p.dim = true
+  place(k, { x: 4, y: 2 })
+  place(r.ghost, { x: 3, y: 2 })
+  run(r, r.hold, { 0: { pounce: true } })
+  assert.equal(k.wake, 18)
+  run(r, 17.9)
+  assert.ok(k.down)
+  const events = run(r, 0.2)
+  assert.equal(events.filter((e) => e.kind === 'revive').length, 1)
+  assert.ok(!k.down && !k.dim && k.safe > 4.8)
+  assert.equal(r.bells, 1)
 })
 test('light battery use, conservation, focus, empty navigation and rotating charging spots', () => {
   const r = round(),
@@ -280,7 +354,15 @@ test('light battery use, conservation, focus, empty navigation and rotating char
   run(r, 1 / 60, { 1: { lamp: true } })
   run(r, 14, { 1: { focus: true } })
   assert.equal(k.battery, 0)
+  assert.equal(k.focus, false)
+  const dim = beamStrength(k, { x: k.x + 1, y: k.y })
+  assert.ok(dim > 0 && dim < 0.5)
+  assert.equal(sees(k, { x: k.x + 2.2, y: k.y }), false)
+  run(r, 1 / 60, { 1: { lamp: true } })
   assert.equal(sees(k, { x: k.x + 1, y: k.y }), false)
+  run(r, 1 / 60, { 1: { lamp: true, focus: true } })
+  assert.equal(k.focus, false)
+  assert.ok(sees(k, { x: k.x + 1, y: k.y }))
   const used = r.active[0]
   place(k, stations[used])
   run(r, 0.7)
@@ -314,9 +396,14 @@ test('Dash crosses a closed gate with a clear landing and the next trick has a c
   const r = round(3)
   place(r.ghost, { x: 14, y: 7.55 })
   run(r, 1 / 60, { 0: { dash: true, trick: 4 } })
+  assert.ok(r.ghost.x > 14 && r.ghost.x < 14.25)
+  assert.equal(r.dash, 5)
+  assert.ok(r.dashLeft > 0)
+  assert.equal(view(r, 1).dashLeft, 0)
+  run(r, 0.35)
+  assert.equal(r.dashLeft, 0)
   assert.ok(r.ghost.x > 15.3)
   assert.ok(clear(r.ghost.x, r.ghost.y))
-  assert.equal(r.dash, 5)
   run(r, 0.2, { 0: { trick: 2 } })
   assert.equal(r.effect, 4)
   run(r, 7)

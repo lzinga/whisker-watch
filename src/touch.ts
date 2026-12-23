@@ -2,6 +2,10 @@ import { idle, type Input } from './game.ts'
 import { floorTilt } from './layout.ts'
 type Stick = 'move' | 'aim'
 type Thumb = { name: Stick; x: number; y: number; radius: number; stick: HTMLElement }
+// Touch coordinates stay in browser axes even when the game is rotated.
+export function playDelta(x: number, y: number) {
+  return document.body.classList.contains('sideways') ? { x: y, y: -x } : { x, y }
+}
 export function deflection(dx: number, dy: number, radius: number) {
   const n = Math.hypot(dx, dy) / radius
   const dead = 0.11
@@ -50,7 +54,8 @@ export function controls(input: Input) {
   function move(e: PointerEvent) {
     const t = active.get(e.pointerId)
     if (!t) return
-    const { x, y, n } = deflection(e.clientX - t.x, e.clientY - t.y, t.radius * fullStick)
+    const delta = playDelta(e.clientX - t.x, e.clientY - t.y)
+    const { x, y, n } = deflection(delta.x, delta.y, t.radius * fullStick)
     if (t.name === 'move') {
       input.x = x
       input.y = y
@@ -107,7 +112,8 @@ export function controls(input: Input) {
     const float = Math.hypot(x - e.clientX, y - e.clientY) > bounds.width / 2
     const ox = float ? e.clientX : x,
       oy = float ? e.clientY : y
-    stick.style.transform = 'translate(' + (ox - x) + 'px,' + (oy - y) + 'px)'
+    const offset = playDelta(ox - x, oy - y)
+    stick.style.transform = 'translate(' + offset.x + 'px,' + offset.y + 'px)'
     stick.classList.add('held')
     active.set(e.pointerId, { name, x: ox, y: oy, radius: bounds.width / 2, stick })
     zone.setPointerCapture(e.pointerId)

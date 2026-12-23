@@ -31,6 +31,7 @@ test('input and lobby messages have bounded, typed fields and no caller-selected
     { type: 'leave' },
     { type: 'refresh' },
     { type: 'start' },
+    { type: 'skipIntro' },
     { type: 'pong', sent: 12.3 },
   ])
     assert.deepEqual(readMessage(JSON.stringify(msg)), msg)
@@ -45,6 +46,7 @@ test('input and lobby messages have bounded, typed fields and no caller-selected
     { type: 'volunteer', yes: 'false' },
     { type: 'cat', cat: -1 },
     { type: 'start', id: 1 },
+    { type: 'skipIntro', id: 1 },
     { type: 'invalid' },
   ])
     assert.equal(readMessage(JSON.stringify(msg)), undefined)
@@ -98,6 +100,8 @@ test('both phone roles can read full TV updates on every map, including an eight
       const state = { venue, stage: 'hunt', players, serial: 1, delay: 0, reason: '', round: view(r, id) }
       const sync = { type: 'sync', seq: 5, play: 1, id, ack: [1, 16], state }
       assert.ok(readResponse(JSON.stringify(sync)))
+      const invalidDash = { ...state, round: { ...state.round, dashLeft: 3 } }
+      assert.equal(readResponse(JSON.stringify({ ...sync, state: invalidDash })), undefined)
       assert.equal(readResponse(JSON.stringify({ ...sync, ack: [] })), undefined)
       assert.equal(readResponse(JSON.stringify({ ...sync, state: { ...state, round: {} } })), undefined)
       assert.equal(

@@ -80,6 +80,10 @@
         <path d="M8 5l-4 4 4 3-4 3 4 4m8-14 4 4-4 3 4 3-4 4M12 5v9m0 4v1" />
       </symbol>
       <symbol id="moon" viewBox="0 0 24 24"><path d="M20 14a9 9 0 1 1-10-11 8 8 0 0 0 10 11Z" /></symbol>
+      <symbol id="lantern" viewBox="0 0 24 24">
+        <path d="M9 6V4a3 3 0 1 1 6 0v2M4 9l4-3h8l4 3H4ZM6 9l1 10h10l1-10M5 22h14M8 19l-3 3m11-3 3 3" />
+        <path d="M12 11c-.2 1.5-2.2 2.9-2.2 4a2.2 2.2 0 1 0 4.4 0c0-1.1-1.3-2.4-2.2-4Z" />
+      </symbol>
       <symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8L21 9h-8Z" /></symbol>
       <symbol id="arrows" viewBox="0 0 24 24">
         <path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" />
@@ -208,34 +212,41 @@
     </section>
     <section class="screen center" id="phone" hidden>
       <div class="panel chooser">
-        <div>
+        <header class="chooserTitle">
+          <h2>
+            <svg aria-hidden="true"><use href="#paw" /></svg>Pick a cat
+          </h2>
           <div class="eyebrow" id="player"></div>
-          <h2>Pick a cat</h2>
+          <button class="quiet" data-back>
+            <svg aria-hidden="true"><use href="#exit" /></svg>Leave room
+          </button>
+        </header>
+        <div class="selection">
           <div id="cats"></div>
-        </div>
-        <div class="choice">
-          <div class="chosenCat">
+          <div class="chosenCat" aria-live="polite">
             <img id="chosenPortrait" alt="" />
             <div>
               <div class="eyebrow">Your cat</div>
               <b id="chosenName"></b>
             </div>
           </div>
+        </div>
+        <div class="choice">
           <button id="opt" aria-pressed="false">
             <svg><use href="#ghost" /></svg>Volunteer as ghost<span></span>
           </button>
           <small id="odds"></small>
           <button class="main gold" id="phoneStart">Start hunt</button>
-          <button class="quiet" data-back>Leave room</button>
         </div>
       </div>
     </section>
     <section class="screen center" id="draw" hidden>
-      <div class="panel compact">
-        <div class="eyebrow">The ghost draw</div>
+      <div class="panel compact" id="playbill" aria-live="polite">
+        <div class="eyebrow" id="drawTopic"></div>
         <img id="drawFace" alt="" />
         <h2 id="role"></h2>
         <p id="advice"></p>
+        <button id="skipIntro" hidden>Skip introduction <svg><use href="#next" /></svg></button>
       </div>
     </section>
     <section id="hud" hidden>
@@ -262,7 +273,7 @@
       <div id="practiceProgress" hidden></div>
       <div id="practicePower" hidden>
         <div id="practiceGauge"><span id="practiceFill"></span><b id="practiceLevel"></b></div>
-        <button id="practiceRefill">Refill</button>
+        <button id="practiceRefill" title="Refill lantern oil">Refill oil</button>
         <button id="practiceUnlimited" aria-pressed="false">Unlimited</button>
         <button id="practiceFollow" aria-pressed="false" title="Toggle ghost following (G)">Follow</button>
         <div id="practiceTrail" hidden>
@@ -313,14 +324,13 @@
           <svg><use href="#ears" /></svg><b>Meow</b>
         </button>
         <button class="power" id="lamp">
-          <svg><use href="#bolt" /></svg><b>Light off</b>
+          <svg><use href="#lantern" /></svg><b>Light off</b>
         </button>
         <div id="tricks"></div>
         <button class="power" id="dash">
           <svg><use href="#bolt" /></svg><b>Dash</b>
         </button>
       </div>
-      <div id="turn">Turn your phone sideways to play</div>
     </section>
     <section id="replay" class="screen" hidden aria-label="End of round replay">
       <header>
@@ -425,9 +435,9 @@
         </p>
         <h3>Ghost</h3>
         <p>
-          Your private map shows every cat, beam and battery. Approach from behind and tap Pounce when it
+          Your private map shows every cat, light beam and oil level. Get close and tap Pounce when it
           glows. Hold on automatically to steal a collar bell. Another keeper’s beam can break the grab.
-          Dash through thin walls to escape.
+          A beam on you blocks Pounce. Use Blackout or Dash to get away.
         </p>
         <p>
           Blackout cuts nearby beams for three seconds. Tap the purple markers on rides or exhibits to send
@@ -439,25 +449,31 @@
         </p>
         <h3>Keepers</h3>
         <p>
-          Survive until sunrise or drain all the ghost’s hearts. Each heart takes 1.5 seconds of light. The
-          ghost can escape briefly after losing a heart. Rescuing a friend keeps them in the hunt, but the
-          ghost keeps any bells already stolen.
+          Keep your beam on the ghost to drain its hearts, or survive until sunrise. In groups of six
+          or more, aim for the bright center of your beam to do more damage. Even a glancing hit stops
+          a pounce. The ghost can escape briefly after losing a heart and keeps any bells already stolen.
         </p>
         <p>
           Mist closes in behind you as you walk. Your lantern clears a path ahead and the TV shows what the
-          whole team can see. Call out nearby pulses and watch for lightning. The sky brightens in the last
-          30 seconds before sunrise.
+          whole team can see. A double warning tone and faster pulses mean danger is close. Call it out
+          and watch for lightning. The sky brightens in the last 30 seconds before sunrise.
         </p>
         <p>
-          Move on the left and aim on the right. Reach the gold ring for a longer, narrower beam. Ease back
-          or lift to go wide. Tap Focus to lock it, then Wide to unlock. Focus uses double power. Tap Light
-          off to save power. Tapping Focus turns the lamp back on. Stand in a glowing mint circle to
-          recharge. Tap the map to find one.
+          Drag Move to walk and Aim to point your lantern. Slide Aim to the gold ring for a longer,
+          narrower beam. Let go to go wide. Tap Focus to lock the narrow beam and Wide to unlock.
+          Focus uses oil twice as fast. Tap Light off to save oil. When the oil runs out, you still
+          have a dim beam for close encounters. Refill to use Focus again.
         </p>
         <p>
-          Shine on a sleeping cat for three seconds to wake it. Follow the pink arrow to help. If you fall
-          asleep, move your spirit and tap Meow to call friends. Revived cats are protected for five
-          seconds.
+          Hunt anywhere. Gold arrows are optional rides. Step onto the middle to ride, then walk off
+          whenever you like. When oil runs low, follow the green arrow to an oil pump. Stand in the
+          glowing ring for a moment. Friends can refill together before the pump moves.
+        </p>
+        <p>
+          Follow the pink arrow. Sweep your light around a grabbed friend to break the ghost’s grip.
+          Shine on a sleeping cat for three seconds to wake them. If you fall asleep, move your spirit
+          and tap Meow for help. You’ll wake up within 18 seconds if the hunt is still going.
+          Revived cats are protected for five seconds.
         </p>
         <p>Settings let you swap sides, change warnings and lower graphics load.</p>
       </div>

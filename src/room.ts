@@ -1,6 +1,8 @@
 import { Peer, type DataConnection, type PeerOptions } from 'peerjs'
 import {
   pressed,
+  DRAW_SECONDS,
+  INTRO_SECONDS,
   retain,
   consumed,
   pendingInput,
@@ -44,8 +46,8 @@ export const ready = (state: State) => state.players.filter((p) => p.online).len
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const randomId = (length: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(length)), (n) => alphabet[n % alphabet.length]).join('')
-// Separate sessions from older clients that send reconnect data in signaling.
-export const prefix = 'whisker-watch-v8-'
+// Older clients use a different field order for compact round updates.
+export const prefix = 'whisker-watch-v9-'
 const port = document.querySelector<HTMLMetaElement>('meta[name="local-signal"]')?.content
 const options: PeerOptions = port
   ? {
@@ -341,6 +343,7 @@ export class Room {
           return
         }
         if (!lobby.take(now)) return false
+        if (msg.type === 'skipIntro' && leader(this.state) === id) this.skipIntro()
         if (this.state.stage !== 'lobby' && this.state.stage !== 'end') return
         if (msg.type === 'start' && leader(this.state) === id) this.start()
         if (msg.type === 'cat') {
@@ -441,10 +444,15 @@ export class Room {
     this.replay.clear()
     this.replay.record(this.state.round)
     this.state.serial++
-    this.state.delay = 3.6
+    this.state.delay = DRAW_SECONDS + (this.state.serial === 1 ? INTRO_SECONDS : 0)
     this.state.stage = 'draw'
     this.state.reason = ''
     this.inputs.clear()
+    this.sync()
+  }
+  skipIntro() {
+    if (!this.host || this.state.stage !== 'draw' || this.state.delay <= DRAW_SECONDS) return
+    this.state.delay = DRAW_SECONDS
     this.sync()
   }
   lobby() {
@@ -497,8 +505,12 @@ export class Room {
   }
   private emit = (e: SoundEvent) => {
     this.effect(e)
-    for (const [id, c] of this.clients)
-      if (!e.only || e.only.includes(id)) send(c.connection, { type: 'fx', event: e })
+    for (const [id, c] of this.clients) {
+      if (e.only && !e.only.includes(id)) continue
+      // Send the ghost's takeoff this frame, even on a slower update schedule.
+      if (e.kind === 'dash') c.net.next = 0
+      send(c.connection, { type: 'fx', event: e })
+    }
   }
   update(now: number, dt: number, input: Input) {
     if (this.closed || this.stopped) return
@@ -560,8 +572,8 @@ export class Room {
     }
     // Each phone has its own deadline. A second TV-wide throttle here
     // rounds the 40 ms send interval up to four simulation ticks.
-    if (state.stage === 'hunt' || now - this.lastSync > (state.stage === 'draw' ? 85 : 800))
-      this.sync(false)
+    const interval = state.stage !== 'draw' ? 800 : state.delay > DRAW_SECONDS ? 300 : 85
+    if (state.stage === 'hunt' || now - this.lastSync > interval) this.sync(false)
   }
   close() {
     this.closed = true

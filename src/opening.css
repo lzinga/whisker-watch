@@ -1,0 +1,139 @@
+/* The phones show the same cue as the TV, with a readable personal role. */
+#skipIntro {
+  margin: 1em auto 0;
+  padding: 0.7em 1.2em;
+  border-radius: 3em;
+  color: #fff5de;
+  border: 1px solid #ffda8a8c;
+  background: #141938ee;
+  font-size: 0.95em;
+  font-weight: 900;
+  min-height: 44px;
+}
+#playbill #role {
+  margin: 0 0 0.24em;
+}
+#playbill #advice {
+  margin: 0;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+#drawFace {
+  object-fit: contain;
+  aspect-ratio: 1;
+}
+@media (orientation: landscape) and (max-height: 530px) {
+  #playbill {
+    width: min(90vw, 38em);
+    display: grid;
+    grid-template-columns: 29% 1fr;
+    align-items: center;
+    gap: 0.4em 1em;
+    padding: 1.2em 2em 1.2em 1em;
+  }
+  #drawFace {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    height: auto;
+    width: 100%;
+    margin: 0;
+  }
+  #playbill > :not(img) {
+    grid-column: 2;
+  }
+  #playbill #role {
+    font-size: 1.85em;
+  }
+  #playbill :is(#drawTopic, #skipIntro, #role) {
+    margin: 0;
+  }
+}
+.presenting #world {
+  z-index: 1;
+  pointer-events: none;
+}
+.presenting #draw {
+  z-index: 2;
+  padding: 0;
+  --unit: min(1vh, 0.65vw);
+}
+.presenting #playbill {
+  display: block;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  max-height: none;
+  padding: 0;
+  text-align: center;
+  font-size: calc(3.5 * var(--unit));
+  text-shadow: 0 0.09em 0.18em #030728;
+}
+.presenting #drawFace {
+  display: none;
+}
+.presenting #drawTopic,
+.presenting #role,
+.presenting #advice {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  width: max-content;
+  max-width: 94%;
+}
+.presenting #drawTopic {
+  top: calc(50% - 43 * var(--unit));
+  color: #ffcf77;
+  font-size: 0.72em;
+  letter-spacing: 0.22em;
+}
+.presenting #drawTopic::before,
+.presenting #drawTopic::after {
+  content: '✦';
+  margin: 0 0.85em;
+}
+.presenting #playbill #role {
+  top: calc(50% - 38.5 * var(--unit));
+  font:
+    900 2.18em/1.1 Fraunces,
+    Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  color: #fff2d6;
+  text-shadow:
+    0 0.055em #6a394b,
+    0 0.12em 0.24em #070c28;
+}
+.presenting #playbill #advice {
+  bottom: calc(50% - 43 * var(--unit));
+  width: 90%;
+  font-size: 1.04em;
+  font-weight: 900;
+  color: #fff3df;
+}
+.presenting #skipIntro {
+  position: absolute;
+  right: 3vw;
+  top: 4vh;
+  font-size: 0.68em;
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #playbill.showCue #role {
+    animation: cue-in 0.4s both;
+  }
+  @keyframes cue-in {
+    from {
+      opacity: 0;
+      translate: 0 0.17em;
+    }
+    to {
+      opacity: 1;
+      translate: 0;
+    }
+  }
+}

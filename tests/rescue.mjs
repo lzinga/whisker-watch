@@ -76,6 +76,7 @@ try {
   await stage.waitForFunction(() => window.spare.me === 2)
   await stage.evaluate(() => {
     window.tv.start()
+    window.tv.skipIntro()
     const r = window.tv.state.round
     r.nextFlash = r.time - 40
     Object.assign(r.ghost, { x: 7.2, y: 3.24 })

@@ -415,7 +415,11 @@ function cutout(art: HTMLImageElement, part: Cat | Limb) {
   const makeLayer = (tip: boolean) => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = d
-    const layer = canvas.getContext('2d')!
+    // Keep the small, static cutouts on the CPU. Rebuild them after a lost
+    // canvas context so the silhouette never paints over a missing cutout.
+    const layer = canvas.getContext('2d', { willReadFrequently: true })!
+    canvas.addEventListener('contextlost', () => parts.delete(part), { once: true })
+    layer.save()
     layer.translate(r - x, r - y)
     layer.clip('ear' in part ? part.ear : part.outline)
     layer.drawImage(art, x - r, y - r, d, d, x - r, y - r, d, d)
@@ -430,6 +434,7 @@ function cutout(art: HTMLImageElement, part: Cat | Limb) {
       layer.fillStyle = joint
       layer.fillRect(x - r, y - r, d, d)
     }
+    layer.restore()
     return canvas
   }
   const layers = { base: makeLayer(false), tip: 'outline' in part ? makeLayer(true) : undefined }

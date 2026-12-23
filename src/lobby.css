@@ -314,49 +314,160 @@
   opacity: 0.7;
 }
 
-/* The phone shows the selected cat beside the volunteer switch. */
+/* Give the roster and the selected cat the space between the two rows of controls. */
+#phone {
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+}
 .chooser {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(6px, 2.5dvh, 18px);
+  width: min(100%, 68em);
+  height: min(100%, 53vw, 37em);
+  max-height: 100%;
+  padding: clamp(8px, 1.6vw, 25px);
   border-color: #e7b87091;
   background:
-    radial-gradient(ellipse at 80% 12%, color-mix(in srgb, var(--ring) 16%, #1b2443), transparent 60%),
+    radial-gradient(ellipse at 84% 15%, color-mix(in srgb, var(--ring) 15%, #1b2443), transparent 56%),
     var(--pane);
 }
+.chooserTitle,
+.choice,
+.chooserTitle h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+}
+.chooserTitle h2 {
+  margin: 0;
+  gap: 0.35em;
+  font-size: clamp(20px, 3.7vw, 2.2em);
+}
+.chooserTitle h2 svg {
+  color: var(--amber);
+  width: 0.85em;
+  height: 0.85em;
+  rotate: -15deg;
+}
+#player {
+  margin: 0 auto;
+  font-size: clamp(10px, 1.5vw, 0.8em);
+  letter-spacing: 0.13em;
+}
+.chooserTitle .quiet {
+  gap: 0.3em;
+  color: #d0d8f2;
+  min-height: 38px;
+  padding: 0 0.6em;
+}
+.selection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24%;
+  gap: 1.5%;
+  min-height: 0;
+}
+#cats {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: clamp(4px, 0.7vw, 10px);
+  min-height: 0;
+}
 #cats button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   position: relative;
-  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--ring) 22%, #14203f), #0d142f);
+  min-width: 0;
+  min-height: 0;
+  padding: 1px 0 0.33em;
+  gap: 0.18em;
+  font-size: clamp(9px, 1.63vw, 0.95em);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  border: 2px solid var(--edge);
+  border-radius: clamp(10px, 1.7vw, 18px);
+  background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--ring) 27%, #14203f), #0d142f);
+}
+#cats img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: inherit;
+  pointer-events: none;
+}
+#cats button:disabled {
+  filter: grayscale(80%);
+  opacity: 0.48;
 }
 #cats button[aria-pressed='true'] {
+  border-color: var(--amber);
+  color: var(--amber);
   box-shadow:
     inset 0 0 1.6em #ffa7384f,
     0 0 1em #ffb73036;
 }
 #cats button[aria-pressed='true']:after {
-  font-size: 0.94em;
+  font-size: 0.9em;
   top: 0.18em;
   left: 0.17em;
 }
 .chosenCat {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4em;
-  margin-bottom: 0.75em;
-  text-align: left;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  border-radius: 1em;
+  border: 1px solid color-mix(in srgb, var(--ring) 55%, transparent);
+  padding: 0.3em 0.25em 0.6em;
+  background:
+    radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--ring) 34%, #14203f), transparent 69%),
+    linear-gradient(#1c284b, #0b122c);
 }
 .chosenCat .eyebrow {
   color: var(--ring);
-  font-size: 0.6em;
-  margin-bottom: 0.2em;
+  font-size: 0.67em;
+  margin: 0.25em 0;
 }
 #chosenName {
+  display: block;
   font:
-    900 1.65em/1 Fraunces,
+    900 min(3.5vw, 1.9em)/1 Fraunces,
     Georgia,
     serif;
+  letter-spacing: -0.035em;
 }
 #chosenPortrait {
-  height: 5.1em;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
   filter: drop-shadow(0 0.27em 0.55em #081337);
+}
+.choice {
+  justify-content: space-between;
+}
+.choice #opt,
+#phoneStart {
+  min-height: 42px;
+  margin: 0;
+  padding: 0.55em 0.85em;
+}
+.choice #opt {
+  width: auto;
+  gap: 0.6em;
+}
+#phoneStart {
+  width: 24%;
+}
+#odds {
+  margin: 0;
+  font-size: clamp(12px, 1.8vw, 0.88em);
+  text-wrap: balance;
 }
 #opt[aria-pressed='true'] {
   color: var(--mint);
@@ -397,24 +508,6 @@
   }
 }
 @media (orientation: landscape) and (max-height: 600px) {
-  .chosenCat {
-    margin-bottom: 0.22em;
-  }
-  #chosenPortrait {
-    height: 13vh;
-  }
-  #chosenName {
-    font-size: 1.27em;
-  }
-  #odds {
-    margin: 0.48em 0 0.7em;
-  }
-  .choice .main {
-    min-height: 2.6em;
-  }
-  .choice .quiet {
-    margin: 0;
-  }
   .tvRoom {
     font-size: min(1.55vw, 2.54vh);
   }
@@ -423,20 +516,103 @@
     min-height: 30px;
   }
 }
-@media (orientation: landscape) and (max-width: 675px) {
-  #phone .chooser {
-    padding-inline: 10px;
-    gap: 8px;
-    grid-template-columns: 1.98fr 1fr;
+@media (orientation: landscape) and (max-width: 680px) {
+  .chooser {
+    padding: 8px;
+    gap: 6px;
+  }
+  .choice,
+  .chooserTitle {
+    gap: 6px;
+    font-size: 0.87em;
+  }
+  .choice #opt {
+    flex-shrink: 0;
+    gap: 0.35em;
+    padding-inline: 0.6em;
   }
   #cats button {
-    letter-spacing: -0.025em;
-    font-size: 1.46vw;
+    font-size: 1.57vw;
   }
-  #opt {
-    padding-inline: 0.56em;
-    gap: 0.28em;
-    font-size: 0.85em;
+}
+@media (orientation: landscape) and (min-height: 601px), (orientation: portrait) {
+  #phone {
+    padding-top: max(70px, 10dvh);
+  }
+}
+@media (orientation: portrait) {
+  .chooser {
+    height: auto;
+    max-width: 33em;
+    padding: 0.72em;
+    gap: 0.65em;
+    grid-template-rows: auto auto auto;
+  }
+  .chooserTitle {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.38em;
+    justify-items: start;
+  }
+  .chooserTitle h2 {
+    font-size: 1.5em;
+  }
+  .chooserTitle .quiet {
+    grid-area: 1/2/3;
+  }
+  #player {
+    margin: 0;
+  }
+  .selection {
+    grid-template-columns: 1fr;
+    gap: 0.65em;
+  }
+  #cats {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-rows: repeat(4, min(25vw, 12dvh, 8em));
+  }
+  #cats button {
+    grid-column: span 2;
+    font-size: min(3.5vw, 1em);
+  }
+  #cats button:nth-last-child(2):nth-child(4n + 1) {
+    grid-column: 3 / span 2;
+  }
+  .chosenCat {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.8em;
+    text-align: left;
+    padding: 0.25em;
+  }
+  #chosenPortrait {
+    width: auto;
+    height: min(29vw, 14dvh);
+  }
+  #chosenName {
+    font-size: 1.6em;
+  }
+  .choice {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.65em;
+  }
+  .choice #opt {
+    font-size: min(3.45vw, 0.92em);
+    gap: 0.4em;
+    padding-inline: 0.52em;
+  }
+  .choice #opt span {
+    margin-left: auto;
+  }
+  #phoneStart {
+    grid-area: 1/2;
+    width: auto;
+    font-size: min(3.65vw, 1em);
+  }
+  #odds {
+    grid-column: 1/-1;
   }
 }
 @media (orientation: portrait) {
@@ -494,8 +670,5 @@
   .huntActions button {
     min-height: 42px !important;
     font-size: 1.3em !important;
-  }
-  .chosenCat {
-    display: none;
   }
 }

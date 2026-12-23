@@ -1,5 +1,7 @@
 import { layouts, terrain } from './layout.ts'
 import {
+  advanceDash,
+  DASH_RANGE,
   carryKeepers,
   walk,
   clear,
@@ -19,6 +21,7 @@ const roundFields = [
   'exposure',
   'flash',
   'dash',
+  'dashLeft',
   'blackout',
   'pounce',
   'hearts',
@@ -88,6 +91,7 @@ export function applyChanges(r: Round, changes: number[]) {
         if (value % 1000 || value < -1000 || value >= limit * 1000) return false
       } else if (
         value < 0 ||
+        (key === 'dashLeft' && value > q(DASH_RANGE)) ||
         (key === 'hearts' && (value % 1000 || value > q(r.maxHearts))) ||
         (key === 'bells' && (value % 1000 || value > q(r.goal)))
       )
@@ -245,11 +249,12 @@ class RemoteMotion {
         this.tracks.set(p.id, track)
       }
       const last = track.at(-1)
-      // A dash, a seat change or a missing sample breaks the path. Even
-      // a running cat on a shuttle cannot move faster than 4.5 units/s.
+      // A visible ghost can dash at up to 14.025 units/s. Keep interpolating
+      // only uninterrupted sightings. Hidden ghosts lose their tracks above.
+      const speed = p === r.ghost ? 0.0141 : 0.0045
       if (
         last &&
-        (last.time !== this.latest || last.cat !== p.cat || distance(last, p) > 0.03 + step * 0.0045)
+        (last.time !== this.latest || last.cat !== p.cat || distance(last, p) > 0.03 + step * speed)
       )
         track.length = 0
       else if (last && !step) track.pop()
@@ -294,6 +299,7 @@ export class Motion {
   private samples: Sample[] = []
   private last = 0
   private lastDash = 0
+  private flight?: { x: number; y: number; left: number; at: number }
   private applied = 0
   private through = 0
   private sequence = 0
@@ -302,6 +308,7 @@ export class Motion {
   }
   reset() {
     this.remote.reset()
+    this.flight = undefined
     this.local = undefined
     this.samples.length = 0
     this.last = this.lastDash = this.through = this.applied = 0
@@ -379,9 +386,11 @@ export class Motion {
     const board = terrain(r)
     const leadStart = Math.max(now - maxLead, this.through)
     const dashed = r.dash > this.lastDash
+    if (!r.dashLeft || dashed || age > staleAfter) this.flight = undefined
     this.lastDash = r.dash
     this.last = now
     this.remote.advance(now)
+    let dashLeft = r.dashLeft
     const pose = (p: Actor) => {
       const ghost = p === r.ghost
       if (
@@ -390,13 +399,29 @@ export class Motion {
         age > staleAfter ||
         p.caught ||
         p.down ||
-        (ghost && (dashed || r.victim >= 0))
+        (ghost && r.victim >= 0)
       ) {
         if (p.id === id) this.local = undefined
         return p
       }
       if (p.id !== id) return this.remote.pose(p, board)
       const target = { ...p }
+      if (ghost && r.dashLeft) {
+        // Run a confirmed dash on one clock. Re-starting from each packet
+        // would move the ghost backwards when two updates arrive together.
+        const flight = (this.flight ??= { x: p.x, y: p.y, left: r.dashLeft, at: now - age })
+        target.x = flight.x
+        target.y = flight.y
+        const elapsed = now - flight.at - Math.max(0, age - maxLead)
+        dashLeft = advanceDash(target, flight.left, elapsed / 1000)
+        this.local = target
+        return target
+      }
+      if (ghost && dashed) {
+        // A very short dash may already have landed on the first update.
+        this.local = undefined
+        return p
+      }
       this.replay(target, ghost, leadStart, now, board, r, leadStart)
       if (!ghost) target.dim = this.lampOff(p, input)
       // Local aim and lens changes don't wait for a network tick.
@@ -417,7 +442,8 @@ export class Motion {
       this.local = target
       return target
     }
-    const prediction = { ...r, ghost: pose(r.ghost), keepers: r.keepers.map(pose) }
+    const prediction = { ...r, ghost: pose(r.ghost), keepers: r.keepers.map(pose), dashLeft }
+    if (id === r.ghostId) prediction.dash = Math.max(0, r.dash - age / 1000)
     if (id !== r.ghostId && prediction.ghost.x >= 0) {
       // Turning or switching off the lamp hides the ghost immediately. Local
       // prediction can only reduce the visibility granted by the TV.

@@ -1,6 +1,7 @@
 import cats from './cats.json' with { type: 'json' }
 import {
   actions,
+  DASH_RANGE,
   command,
   idle,
   targets,
@@ -17,7 +18,7 @@ import type { State } from './room.ts'
 export type Message =
   | { type: 'cat'; cat: number }
   | { type: 'volunteer'; yes: boolean }
-  | { type: 'leave' | 'start' | 'refresh' }
+  | { type: 'leave' | 'start' | 'skipIntro' | 'refresh' }
   | { type: 'pong'; sent: number }
   | { type: 'input'; input: Input; seq: number; play: number }
 export type Join = { type: 'join'; token: string }
@@ -77,6 +78,7 @@ export function readMessage(data: unknown): Message | undefined {
     }
     case 'leave':
     case 'start':
+    case 'skipIntro':
     case 'refresh':
       if (count === 1) return msg
       break
@@ -175,6 +177,9 @@ function round(r: Round) {
     integer(r.goal, 1, 8) &&
     integer(r.hearts, 0, r.maxHearts) &&
     integer(r.bells, 0, r.goal) &&
+    finite(r.dashLeft) &&
+    r.dashLeft >= 0 &&
+    r.dashLeft <= DASH_RANGE &&
     finite(r.hold) &&
     r.hold > 0 &&
     [

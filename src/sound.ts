@@ -18,8 +18,6 @@ const common = [
   'foley/lantern-hit',
   'foley/ghost',
   'foley/cry',
-  'foley/breath',
-  'foley/breath2',
 ]
 const house = [
   ...places,
@@ -74,7 +72,7 @@ export class Sound {
   serial = 0
   lastTime = 180
   lastStep = 0
-  lastBreath = 0
+  private dangerAt = 0
   lastCreak = 0
   visited = new Set<number>()
   stinger = 0
@@ -270,15 +268,24 @@ export class Sound {
       this.score?.answer(this.lead, true)
       this.answerAt = ac.currentTime + 1.4
     }
-    const rate = active ? 0.96 + this.pressure * 0.24 : 1
+    // Slow the lobby record under the role draw. Stay hushed until the
+    // ghost stirs, then let the same eased pressure drive tempo and volume.
+    const calm = Math.max(0, 1 - this.pressure / 0.42)
+    const rate = active
+      ? 0.96 - 0.18 * calm + 0.24 * this.pressure
+      : state.stage === 'draw'
+        ? 0.78 + 0.22 * Math.min(1, state.delay / 3)
+        : 1
     const duck = now < this.duck
     const lead = this.lead
+    for (const { audio } of this.decks)
+      if (Math.abs(audio.playbackRate - rate) > 0.003) audio.playbackRate = rate
     const drive =
       this.score?.mix(lead, this.decks[lead].audio, active ? r : undefined, this.pressure, duck) ?? 0
     const level = active
       ? place.dark
         ? 0.132
-        : 0.29 + 0.095 * this.pressure - 0.145 * drive
+        : 0.29 - 0.08 * calm + 0.095 * this.pressure - 0.145 * drive
       : state.stage === 'draw'
         ? 0.16
         : state.stage === 'paused'
@@ -295,8 +302,6 @@ export class Sound {
       ac.currentTime,
       0.25,
     )
-    for (const { audio } of this.decks)
-      if (Math.abs(audio.playbackRate - rate) > 0.003) audio.playbackRate = rate
     const { audio, gain } = this.decks[this.track]
     if (this.fade) {
       if (audio.readyState < 3 || audio.paused) return
@@ -595,7 +600,7 @@ export class Sound {
       this.wasDark = false
       this.trainAt = now + 4700
       this.lastCreak = now + 1200
-      this.lastBreath = 0
+      this.dangerAt = 0
       this.whisperAt = 5
       this.rattleAt = 4
       this.nearDisplay = false
@@ -614,9 +619,14 @@ export class Sound {
       return
     }
     // Practice combines the TV mix and the keeper's proximity cues.
-    if (own && !own.down && own.fear >= 3 && age < 650 && now > this.lastBreath) {
-      this.lastBreath = now + 6000 + Math.random() * 5000
-      this.sample(Math.random() < 0.5 ? 'foley/breath' : 'foley/breath2', 0.078)
+    if (own && !own.down && !own.caught && own.fear >= 3 && age < 650 && now >= this.dangerAt) {
+      // Two distinct falling notes on the threatened phone. Leave room
+      // between pairs and let the successful lantern hit play on its own.
+      if (!r.lit || r.ghost.x < 0) {
+        this.note(740, 520, 0.13, 0, 0.095, 'triangle')
+        this.note(622, 370, 0.18, 0.16, 0.1, 'triangle')
+        this.dangerAt = now + (own.fear >= 4 ? 1650 : 3000)
+      }
     }
     if (!this.host) return
     this.clock(r.time)

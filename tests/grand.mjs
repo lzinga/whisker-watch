@@ -83,6 +83,7 @@ try {
     await tv.screenshot({ path: '.test/waves-lobby.png' })
   }
   await tv.click('#start')
+  await tv.click('#skipIntro')
   await tv.waitForSelector('#hud:visible')
   await ghost.waitForSelector('#pounce:visible')
   await bots.waitForFunction(
@@ -155,6 +156,8 @@ try {
   }
   assert.equal(await tv.innerText('#hallName'), 'Lights Out')
   await tv.click('#start')
+  await tv.waitForSelector('#draw:visible')
+  assert.ok(await tv.locator('#skipIntro').isHidden())
   await tv.waitForSelector('#hud:visible')
   await ghost.waitForSelector('#pounce:visible')
   await keeper.waitForSelector('#focus:visible')

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Link, Motion, pack, applyChanges } from '../src/link.ts'
-import { createRound, retain, command, consumed, idle, walk, distance, clear, view } from '../src/game.ts'
+import { tick, createRound, retain, command, consumed, idle, walk, distance, clear, view } from '../src/game.ts'
 import { terrain } from '../src/layout.ts'
 
 const round = (venue = 'museum') =>
@@ -166,6 +166,32 @@ test('lamp taps stay visible until confirmed, even after the sender consumes the
   m.sent(100, idle)
   m.confirm([2, 400])
   assert.ok(m.lampOff(p, idle))
+})
+
+test('Dash travels smoothly on the ghost phone through uneven updates and lands on the TV position', () => {
+  const r = round(),
+    m = new Motion(),
+    link = new Link()
+  Object.assign(r.ghost, { x: 9, y: 2, a: Math.PI })
+  const phone = structuredClone(r)
+  link.base = pack(phone)
+  let previous = 9,
+    received = 0
+  for (let frame = 0; frame < 42; frame++) {
+    const now = frame * 10
+    tick(r, new Map([[0, frame ? idle : { ...right, dash: true }]]), 0.01, () => {})
+    if ([0, 4, 13, 14, 22, 30, 34, 41].includes(frame)) {
+      const values = pack(r)
+      assert.ok(applyChanges(phone, link.diff(values)))
+      link.base = values
+      received = now
+    }
+    const projected = m.project(phone, 0, left, now, now - received)
+    assert.ok(projected.ghost.x >= previous && projected.ghost.x - previous < 0.15)
+    near(projected.ghost.x, r.ghost.x, 0.002)
+    previous = projected.ghost.x
+  }
+  near(previous, 11.75, 0.002)
 })
 
 test('prediction respects the museum gates, park terrain, stale links and forced stops', () => {

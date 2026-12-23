@@ -122,6 +122,30 @@ test('phone pulses work without audio, prioritize thunder, and stop with stale d
   visual.update(4, 3160, true)
   assert.equal(visual.edge, 0)
 })
+test('proximity sounds two falling notes, stays quiet on a hit and ignores stale links', () => {
+  const r = hunt()
+  const state = { stage: 'hunt', round: r, serial: 0 }
+  const notes = []
+  const s = Object.assign(Object.create(Sound.prototype), {
+    context: {}, feedback: { update() {} }, note: (...args) => notes.push(args),
+    dangerAt: 0, lastStep: 0, serial: 0,
+  })
+  const original = globalThis.document
+  globalThis.document = { hidden: false }
+  try {
+    r.keepers[0].fear = 4
+    s.update(state, 1, 1000)
+    assert.equal(notes.length, 2)
+    assert.ok(notes.every(([start, end]) => start > end))
+    s.update(state, 1, 1300)
+    s.update(state, 1, 3000, 800)
+    r.lit = true
+    s.update(state, 1, 3200)
+    assert.equal(notes.length, 2)
+  } finally {
+    globalThis.document = original
+  }
+})
 test('crossfades wait for playback, share the chase tempo and reach full volume', () => {
   const s = Object.create(Sound.prototype)
   const param = () => ({
@@ -153,16 +177,27 @@ test('crossfades wait for playback, share the chase tempo and reach full volume'
     fade: { old: 0, elapsed: 0 },
   })
   const state = { stage: 'hunt', round: hunt() }
+  s.mix({ ...state, stage: 'draw', delay: 1.5 }, 0.1, 0)
+  assert.equal(a.audio.playbackRate, 0.89)
   s.mix(state, 0.2, 50)
   assert.equal(s.fade.elapsed, 0)
   b.audio.readyState = 4
   for (let i = 0; i < 7; i++) s.mix(state, 0.25, 300 + i * 250)
-  assert.equal(a.audio.playbackRate, 0.96)
+  assert.equal(a.audio.playbackRate, 0.78)
   assert.equal(b.audio.playbackRate, a.audio.playbackRate)
   assert.ok(Math.abs(a.gain.gain.value ** 2 + b.gain.gain.value ** 2 - 1) < 1e-6)
   for (let i = 0; i < 7; i++) s.mix(state, 0.25, 2100 + i * 250)
   assert.equal(a.audio.paused, true)
   assert.equal(b.gain.gain.value, 1)
+  const quiet = s.master.gain.value
+  state.round.trick = 7
+  s.mix(state, 0.25, 3900)
+  assert.ok(b.audio.playbackRate > 0.88 && s.master.gain.value > quiet)
+  state.round.lit = true
+  for (let i = 0; i < 10; i++) s.mix(state, 0.25, 4200 + i * 250)
+  assert.ok(b.audio.playbackRate > 1.18 && b.audio.playbackRate <= 1.2)
+  s.mix({ stage: 'lobby' }, 0.25, 7200)
+  assert.equal(b.audio.playbackRate, 1)
 })
 test('hidden ghosts vanish from compact updates and predicted positions immediately', () => {
   const r = hunt(),

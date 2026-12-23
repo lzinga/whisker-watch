@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { clear, walk, shuttle, createRound, tick, idle, view, ray } from '../src/game.ts'
+import { SHUTTLE_SPEED, clear, walk, shuttle, createRound, tick, idle, view, ray } from '../src/game.ts'
 import { atmosphere } from '../src/ambience.ts'
 import { layouts, terrain } from '../src/layout.ts'
 import track from '../src/coaster.json' with { type: 'json' }
@@ -94,6 +94,8 @@ test('the cove and pond stop footsteps, flashlight rays and Dash landings', () =
   const bank = ray(r.ghost, 0, 8, plan)
   assert.ok(bank > 2 && bank < 2.75)
   tick(r, new Map([[0, { ...idle, dash: true }]]), 1 / 60, () => {})
+  for (let i = 0; i < 20; i++) tick(r, new Map(), 1 / 60, () => {})
+  assert.equal(r.dashLeft, 0)
   assert.ok(r.ghost.x <= 44 + bank - 0.199 && r.ghost.x > 46)
   assert.ok(clear(r.ghost.x, r.ghost.y, 0.2, plan))
 })
@@ -104,8 +106,8 @@ test('a shuttle follows each bend at steady speed with a clear landing along the
       const next = shuttle(i, 240 - n / 60, 240, plan)
       assert.ok(clear(next.x, next.y, 0.35, plan))
       const d = Math.hypot(next.x - prev.x, next.y - prev.y)
-      assert.ok(d < 0.028)
-      if (n < 340) assert.ok(d > 0.026)
+      assert.ok(d <= SHUTTLE_SPEED / 60 + 1e-6)
+      if (n < 340) assert.ok(d > SHUTTLE_SPEED / 60 - 0.001)
       prev = next
     }
   }

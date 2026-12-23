@@ -46,10 +46,13 @@ varying vec3 p,n,local;
 varying vec4 tint;
 void main(){
   vec3 v=position;
+  vec3 localNormal=normal;
   float tag=floor(color.a*255.+.5);
   float phase=world[3].x*.108+world[3].z*.081;
   bool tail=tag==10. || tag==14.;
-  if(kind>-.5 && expression.x>=0. && !tail){
+  // -1 is a still portrait. The TV stage (-2) uses the same lighting with a live pose.
+  bool animated=kind!=-1.;
+  if(animated && expression.x>=0. && !tail){
     float fear=expression.x, gaze=expression.y, blink=expression.z;
     float side=sign(v.x), u=abs(v.x);
     if(tag>=4. && tag<=7. && v.y>1. && u>.045){
@@ -95,26 +98,36 @@ void main(){
       }else if(tag==13. && v.y<1.) v.y-=fear*.022;
     }
   }
-  if(kind>-.5 && tail){
+  if(animated && tail){
     float puff=max(0.,expression.x);
     float curl=smoothstep(.34,1.35,v.y);
+    // Sweep the tail behind the hips in profile, keeping its tip clear of the sweater.
+    float a=(kind< -1.5?1.54:1.16)*smoothstep(.04,.65,-normalize(world[2].xyz).x);
+    vec2 hip=vec2(.08,.19);
+    mat2 bend=mat2(cos(a),sin(a),-sin(a),cos(a));
+    v.xz=hip+bend*(v.xz-hip);
+    localNormal.xz=bend*localNormal.xz;
     // The fan tips lift along their radial normals. Use the original
     // height for the sway so they move with their roots.
-    if(tag==14.) v+=normal*(.235+.038*sin(42.*v.y+17.*v.x))*puff;
+    if(tag==14.) v+=localNormal*(.235+.038*sin(42.*v.y+17.*v.x))*puff;
     v.y+=.195*curl*puff;
     v.x+=.11*curl*puff;
     if(time>0.){
-      v.x+=curl*(.094*sin(2.78*time+position.y*2.4+phase)+.041*puff*sin(26.*time+phase));
-      v.z+=.152*curl*sin(2.78*time+position.y*1.85+phase);
+      v.x+=curl*(.155*sin(2.78*time+position.y*2.4+phase)+.041*puff*sin(26.*time+phase));
+      v.z+=.193*curl*sin(2.78*time+position.y*1.85+phase);
+      v.y+=.064*curl*sin(3.3*time+phase);
     }
   }
   vec4 point=world*vec4(v,1.);
   p=point.xyz;
-  n=normalize(mat3(world)*normal);
+  n=normalize(mat3(world)*localNormal);
   local=vec3(position.x,-position.z,position.y);
   tint=color;
   if(tag==14.) tint.a=10./255.;
-  if(tag>=16. && tag<${16 + cats.length}. && kind>-.5 && burning[int(tag)-16]<.5)tint.a=15./255.;
+  if(tag>=16. && tag<${16 + cats.length}. && kind>-.5){
+    tint.r=burning[int(tag)-16];
+    if(tint.r<=0.) tint.a=15./255.;
+  }
   gl_Position=viewProjection*point;
 }`
 
@@ -165,6 +178,7 @@ void main(){
   }else if(role>=16. && role<32.){
     float lightSpot=1.-smoothstep(.025,.159,length(vec2(local.x+.534,local.z-.231)));
     col=mix(vec3(1.,.395,.032),vec3(1.,1.,.68),lightSpot)+vec3(.15,.097,.024);
+    if(!studio) col*=.2+.8*tint.r;
   }else if(role==15.){
     col=vec3(.076,.135,.22)+moon*vec3(.16,.29,.34)+.19*rim;
   }else if(role==3.){

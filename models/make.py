@@ -246,12 +246,37 @@ for k in range(4):
     cyl(0,0,.059+k*.021,.535-k*.042,.021,[brass,gold,ink,'795448'][k],n=8)
 for s in [-1,1]: rod((0,s*.23,.144),(.229,0,.144),.038,'ffdb81aa')
 finish('shuttle',(-3,0,0))
-# Glowing cells with brass end caps, plus the two sliding iron gates.
-cyl(0,0,.44,.227,.68,'4da4bd',n=16)
-cyl(0,0,.45,.232,.48,'85ffe0ff',n=16)
-for h in (.175,.724): cyl(0,0,h,.246,.072,gold,n=16)
-cyl(0,0,.818,.114,.08,'fff0a6ee',n=12)
+# Lantern oil dispenser. The same vessel stands behind every refill ring.
+# Enamel barrel, ribbed brass shoulders, glass oil gauge and a hand pump.
+enamel='146266'
+mint='76ffdcff'
+oil='ffad35ff'
+lathe(0,0,0,[(0,0,.04),(.36,.3,.04),(.41,.34,.12),(.37,.3,.2),
+    (.37,.3,.65),(.32,.27,.74),(.22,.19,.79),(0,0,.79)],enamel,n=24)
+for h,r in [(.086,.409),(.194,.389),(.643,.383),(.718,.345)]:
+    lathe(0,0,h,[(r-.03,r*.83-.03,-.036),(r,r*.83,-.019),(r,r*.83,.019),
+        (r-.03,r*.83-.03,.036)],gold,n=24)
+cyl(0,0,.8,.22,.085,brass,.18,n=20)
+cyl(0,0,.88,.14,.12,gold,n=16)
+cyl(0,0,.987,.06,.16,'fff0aa',n=12)
+cyl(0,0,1.069,.182,.065,brass,n=18)
+cyl(0,0,1.114,.17,.035,mint,n=18)
+# Both the loop and the spout stay readable from the TV's steep angle.
+hoop(-.377,0,.51,.236,.048,'f4af50',(pi/2,0,0),n=18)
+rod((.28,0,.43),(.586,0,.778),.125,brass,.073,n=12)
+rod((.57,0,.76),(.785,0,.783),.082,gold,.066,n=12)
+rod((.765,0,.78),(.78,0,.68),.081,'ffe180',.06,n=10)
+oval(.78,0,.574,.045,.045,.065,oil,n=8)
+# Recessed front badge and luminous teardrop.
+for y,r,c in [(.294,.218,gold),(.314,.188,'142539')]:
+    cyl(0,y,.42,r,.028,c,n=20,rot=(pi/2,0,0))
+lathe(0,.342,.408,[(0,0,-.125),(.09,.03,-.097),(.109,.04,-.02),
+    (.039,.02,.106),(0,0,.17)],oil,n=14)
+oval(.048,.378,.38,.024,.01,.036,'fff5c0ff',n=8)
+for side in [-1,1]:
+    rod((.276*side,.213,.246),(.276*side,.213,.58),.028,mint,n=8)
 finish('cell',(-4,0,0))
+# Sliding iron gates.
 for y in [-1,1]:
     cyl(0,y,.72,.117,1.44,brass)
     oval(0,y,1.5,.13,.13,.13,gold,n=10)

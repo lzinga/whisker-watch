@@ -2,7 +2,7 @@ import { castShadows } from './shadows.ts'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { groundPath } from './contours.ts'
 import { layouts, terrain, type Layout, type Terrain } from './layout.ts'
-import { ray, lens, lampOn, type Actor, type Round, type Point } from './game.ts'
+import { ray, lens, lampOn, lampPower, type Actor, type Round, type Point } from './game.ts'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import type { Scene } from '@babylonjs/core/scene'
 
@@ -249,13 +249,13 @@ export class Lighting {
     const board = terrain(r)
     for (const k of r.keepers) {
       if (!k.online || k.down) continue
-      const on = lampOn(k)
+      const power = lampPower(k)
       const [range] = lens(k)
       c.save()
       // Cone, spill and personal light share the keeper's visible floor.
       // The hand can reach into scenery, but never shine through a gate.
-      const radius = r.dark ? 1.65 : on ? 3.15 : 2.12
-      clip(c, k, on ? Math.max(radius, range) : radius, Math.PI, board)
+      const radius = r.dark ? 1.65 : 2.12 + 1.03 * power
+      clip(c, k, power ? Math.max(radius, range) : radius, Math.PI, board)
       if (!fullSight) {
         // Take the union of sightlines without accumulating extra brightness
         // when two keepers pass or one stands still.
@@ -268,7 +268,8 @@ export class Lighting {
         c.fillRect(k.x - radius, k.y - radius, 2 * radius, 2 * radius)
         c.globalCompositeOperation = 'lighter'
       }
-      if (on) {
+      if (power) {
+        c.globalAlpha = power
         const source = this.emitters[k.cat]
         const end = beamEnd(k)
         const x = k.x + (source.x - k.x) * 0.19
