@@ -188,6 +188,7 @@ export class Room {
         this.net.seq = msg.seq
         this.motion.confirm(msg.ack)
         this.lastContact = performance.now()
+        this.motion.remote.capture(this.state.round, this.me, this.lastContact)
         return
       }
       if (msg.type !== 'sync') return
@@ -199,6 +200,8 @@ export class Room {
       this.me = msg.id
       this.state = msg.state
       this.lastContact = performance.now()
+      if (this.state.stage === 'hunt' && this.state.round)
+        this.motion.remote.capture(this.state.round, this.me, this.lastContact)
       this.attempts = 0
       this.changed()
     })
@@ -337,7 +340,9 @@ export class Room {
         }
         send(c, { type: 'ping', sent: now, rtt: net.rtt, route: net.route })
       }
-      if (!force && stage === 'hunt' && now < net.next) continue
+      // Leave room in the reliable channel for events. Skip a congested
+      // tick before filtering or packing it, keeping the last sent baseline.
+      if (!force && stage === 'hunt' && (now < net.next || c.dataChannel.bufferedAmount >= 4096)) continue
       const filtered = round ? view(round, id) : undefined
       const values = filtered && stage === 'hunt' ? pack(filtered) : []
       const seq = net.seq + 1
@@ -354,10 +359,10 @@ export class Room {
         net.seq = seq
         net.base = values
         if (!delta) net.fullAt = now + 2000
-        net.next = now + [39, 65, 105][net.quality]
-      }
+        net.schedule(now, force)
+      } else if (!delta) net.fullAt = 0
     }
-    this.changed()
+    if (force || stage !== 'hunt') this.changed()
   }
   get quality() {
     if (!this.host) return this.net
@@ -426,7 +431,7 @@ export class Room {
     if (
       !pressed(input) &&
       !(playing && this.motion.urgent(input)) &&
-      now - this.lastSync <= (playing ? [27, 40, 58][this.net.quality] : 500)
+      now - this.lastSync < (playing ? this.motion.interval(input, this.net.quality) : 500)
     )
       return
     if (!send(this.link, { type: 'input', seq: this.motion.next, play: this.play, input })) return
@@ -465,7 +470,10 @@ export class Room {
     const missing = this.missing()
     if (state.stage === 'draw') {
       state.delay = Math.max(0, state.delay - dt)
-      if (!state.delay) this.resume()
+      if (!state.delay) {
+        this.resume()
+        this.sync()
+      }
     }
     if (state.stage === 'hunt' && missing) {
       state.stage = 'paused'
@@ -494,7 +502,9 @@ export class Room {
         this.sync()
       }
     }
-    if (now - this.lastSync > (state.stage === 'hunt' ? 18 : state.stage === 'draw' ? 85 : 800))
+    // Each phone has its own deadline. A second TV-wide throttle here
+    // rounds the 40 ms send interval up to four simulation ticks.
+    if (state.stage === 'hunt' || now - this.lastSync > (state.stage === 'draw' ? 85 : 800))
       this.sync(false)
   }
   close() {

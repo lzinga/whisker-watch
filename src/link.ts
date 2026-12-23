@@ -133,6 +133,12 @@ export class Link {
     const latency = this.rtt + this.jitter
     return latency > 210 ? 2 : latency > 100 ? 1 : 0
   }
+  schedule(now: number, force: boolean) {
+    const interval = [40, 65, 90][this.quality]
+    // Carry ordinary timer rounding forward. After a stall, skip missed
+    // slots so a recovering phone never gets a burst of old snapshots.
+    this.next = (force || now - this.next >= interval / 2 ? now : this.next) + interval
+  }
   label() {
     return this.rtt
       ? [this.route, ['Good', 'Fair', 'Slow'][this.quality], Math.round(this.rtt) + ' ms']
@@ -168,8 +174,93 @@ type Sample = { seq: number; at: number; input: Input }
 const maxLead = 200
 const staleAfter = 350
 
+type Pose = Pick<Actor, 'x' | 'y' | 'a' | 'cat'> & { time: number }
+
+// Use the TV's round clock for spacing, even if PeerJS delivers two
+// updates in a single frame. Only poses from this phone's view enter here.
+class RemoteMotion {
+  private tracks = new Map<number, Pose[]>()
+  private latest = -Infinity
+  private received = 0
+  private offset = 0
+  private period = 40
+  private jitter = 0
+  private cursor = -Infinity
+  reset() {
+    this.tracks.clear()
+    this.latest = this.cursor = -Infinity
+    this.period = 40
+    this.jitter = 0
+  }
+  capture(r: Round, id: number, now: number) {
+    const time = Math.round((r.duration - r.time) * 1000)
+    const step = time - this.latest
+    if (step < 0 || step > 200 || now - this.received > 250) {
+      this.reset()
+      this.offset = time - now
+    } else if (step > 0) {
+      this.period += (step - this.period) * 0.2
+      this.jitter += (Math.abs(now - this.received - step) - this.jitter) * 0.2
+      this.offset += (time - now - this.offset) * 0.12
+    }
+    for (const p of [r.ghost, ...r.keepers]) {
+      if (p.id === id) continue
+      if (!p.online || p.x < 0 || p.down || p.caught || (p === r.ghost && r.victim >= 0)) {
+        this.tracks.delete(p.id)
+        continue
+      }
+      let track = this.tracks.get(p.id)
+      if (!track) {
+        track = []
+        this.tracks.set(p.id, track)
+      }
+      const last = track.at(-1)
+      // A dash, a seat change or a missing sample breaks the path. Even
+      // a running cat on a shuttle cannot move faster than 4.5 units/s.
+      if (
+        last &&
+        (last.time !== this.latest || last.cat !== p.cat || distance(last, p) > 0.03 + step * 0.0045)
+      )
+        track.length = 0
+      else if (last && !step) track.pop()
+      track.push({ time, x: p.x, y: p.y, a: p.a, cat: p.cat })
+      if (track.length > 7) track.shift()
+    }
+    this.received = now
+    this.latest = time
+  }
+  advance(now: number) {
+    // Hold roughly one update plus a small allowance for uneven delivery.
+    const delay = Math.min(108, Math.max(38, this.period + 8 + this.jitter * 0.75))
+    // Never rewind or extrapolate beyond the last confirmed pose.
+    this.cursor = Math.max(this.cursor, Math.min(this.latest, now + this.offset - delay))
+  }
+  pose(p: Actor, board: ReturnType<typeof terrain>) {
+    const track = this.tracks.get(p.id)
+    if (!track || track.length < 2 || this.cursor >= this.latest) return p
+    let i = track.length - 2
+    while (i > 0 && track[i].time > this.cursor) i--
+    const a = track[i],
+      b = track[i + 1]
+    const f = Math.max(0, (this.cursor - a.time) / (b.time - a.time))
+    const x = a.x + (b.x - a.x) * f,
+      y = a.y + (b.y - a.y) * f
+    if (x === p.x && y === p.y && a.a === p.a && b.a === p.a) return p
+    if (!reachable(p, x, y, board)) return p
+    const turn = b.a - a.a
+    return { ...p, x, y, a: a.a + Math.atan2(Math.sin(turn), Math.cos(turn)) * f }
+  }
+}
+
+function reachable(p: Actor, x: number, y: number, board: ReturnType<typeof terrain>) {
+  if (x === p.x && y === p.y) return true
+  const d = Math.hypot(x - p.x, y - p.y)
+  return clear(x, y, 0.2, board) && ray(p, Math.atan2(y - p.y, x - p.x), d, board) >= d
+}
+
 export class Motion {
-  private poses = new Map<number, Actor>()
+  readonly remote = new RemoteMotion()
+  private local?: Actor
   private samples: Sample[] = []
   private last = 0
   private lastDash = 0
@@ -180,7 +271,8 @@ export class Motion {
     return this.sequence + 1
   }
   reset() {
-    this.poses.clear()
+    this.remote.reset()
+    this.local = undefined
     this.samples.length = 0
     this.last = this.lastDash = this.through = this.applied = 0
     // Keep sequence monotonic. A delayed receipt must never match a new input.
@@ -192,6 +284,13 @@ export class Motion {
     const changed = (x: number, y: number, a: number, b: number) =>
       !!(x || y) !== !!(a || b) || Math.hypot(x - a, y - b) >= 0.32
     return changed(c.x, c.y, old.x, old.y) || changed(c.u, c.v, old.u, old.v)
+  }
+  interval(c: Input, quality: number) {
+    const old = this.samples.at(-1)?.input
+    // The TV continues applying a held command. Refresh it well before
+    // the stale-input timeout, while still sending every change promptly.
+    if (old && c.x === old.x && c.y === old.y && c.u === old.u && c.v === old.v) return 120
+    return [27, 40, 58][quality]
   }
   sent(at: number, input: Input) {
     this.samples.push({ seq: ++this.sequence, at, input: { ...input } })
@@ -252,6 +351,7 @@ export class Motion {
     const dashed = r.dash > this.lastDash
     this.lastDash = r.dash
     this.last = now
+    this.remote.advance(now)
     const pose = (p: Actor) => {
       const ghost = p === r.ghost
       if (
@@ -262,37 +362,29 @@ export class Motion {
         p.down ||
         (ghost && (dashed || r.victim >= 0))
       ) {
-        this.poses.delete(p.id)
+        if (p.id === id) this.local = undefined
         return p
       }
-      const own = p.id === id
+      if (p.id !== id) return this.remote.pose(p, board)
       const target = { ...p }
-      if (own) {
-        this.replay(target, ghost, leadStart, now, board, r, leadStart)
-        if (!ghost) target.dim = this.lampOff(p, input)
-        // Local aim and lens changes don't wait for a network tick.
-        walk(target, input, ghost, 0, board)
-      }
-      const prev = this.poses.get(p.id)
-      if (prev && dt < 0.12 && distance(prev, target) < (own ? 0.65 : 1.15)) {
-        // Advance local motion before smoothing the residual correction so a
-        // steady walk doesn't trail the stick. Remote actors interpolate only.
+      this.replay(target, ghost, leadStart, now, board, r, leadStart)
+      if (!ghost) target.dim = this.lampOff(p, input)
+      // Local aim and lens changes don't wait for a network tick.
+      walk(target, input, ghost, 0, board)
+      const prev = this.local
+      if (prev?.id === id && dt < 0.12 && distance(prev, target) < 0.65) {
+        // Advance local motion before smoothing the residual correction.
         const continued = { ...prev }
-        if (own && age < maxLead) this.replay(continued, ghost, last, now, board, r, leadStart)
-        const f = 1 - Math.exp(-dt * (own ? 22 : 19))
+        if (age < maxLead) this.replay(continued, ghost, last, now, board, r, leadStart)
+        const f = 1 - Math.exp(-dt * 22)
         const x = continued.x + (target.x - continued.x) * f
         const y = continued.y + (target.y - continued.y) * f
-        const d = Math.hypot(x - target.x, y - target.y)
-        if (clear(x, y, 0.2, board) && ray(target, Math.atan2(y - target.y, x - target.x), d, board) >= d) {
+        if (reachable(target, x, y, board)) {
           target.x = x
           target.y = y
         }
-        if (!own) {
-          const angle = target.a - prev.a
-          target.a = prev.a + Math.atan2(Math.sin(angle), Math.cos(angle)) * f
-        }
       }
-      this.poses.set(p.id, target)
+      this.local = target
       return target
     }
     const prediction = { ...r, ghost: pose(r.ghost), keepers: r.keepers.map(pose) }

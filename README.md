@@ -60,6 +60,8 @@ The museum casts moonlight through the window panes and lights the display cases
 
 The TV runs the hunt and decides collisions, reveals, grabs and damage. Each phone keeps a short history of its own inputs. TV updates acknowledge the command and time already simulated for that phone. The phone replays up to 200 ms of movement against the same walls and gates and smooths small corrections. When snapshots stop for 350 ms, it falls back to the last confirmed positions.
 
+The TV times updates separately for each phone. To smooth uneven Wi-Fi delivery, phones draw other players between confirmed positions using the TV’s round clock. The buffer adjusts between 38 and 108 ms. It never delays your own controls or keeps a hidden ghost on screen. Holding a stick steady sends fewer updates. Stops, sharp turns, Focus changes and button taps still go out on the next input tick.
+
 Tap the keeper minimap to expand it. Settings allow swapping the thumb controls, turning off warnings, and reducing the graphics load. The game also scales down graphics automatically when rendering falls behind. Step on a brass shuttle to ride it in Practice or a hunt. The ghost floats freely over the shuttles.
 
 ### Wild Waves at night

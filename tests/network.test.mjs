@@ -39,10 +39,77 @@ test('turns, stick starts and releases, aim and lens switches bypass the send ti
   assert.ok(!m.urgent(idle))
   assert.ok(m.urgent(command({ x: 0.03 })))
   m.sent(10, right)
+  assert.equal(m.interval(right, 0), 120)
+  assert.equal(m.interval(command({ x: 0.98 }), 0), 27)
   assert.ok(!m.urgent(command({ x: 0.98, y: 0.04 })))
   for (const c of [idle, left, { ...right, focus: true }, { ...right, u: 1 }]) assert.ok(m.urgent(c))
   m.sent(20, { ...right, u: 1 })
   assert.ok(m.urgent(right))
+})
+
+test('snapshot deadlines hold their rate across TV ticks and skip missed slots after a stall', () => {
+  const link = new Link()
+  let sent = 0
+  for (let now = 0; now < 1000; now += 16) {
+    if (now < link.next) continue
+    link.schedule(now, false)
+    sent++
+  }
+  assert.equal(sent, 25)
+  link.schedule(1500, false)
+  assert.equal(link.next, 1540)
+  link.sample(240)
+  link.schedule(1510, true)
+  assert.equal(link.next, 1600)
+})
+
+test('remote movement follows simulation time through jitter without rewinding or overshooting', () => {
+  const m = new Motion(),
+    r = round(),
+    k = r.keepers[0]
+  const deliveries = [0, 9, -8, 3, -6]
+  let next = 0,
+    prev = 2,
+    worst = 0
+  for (let now = 0; now <= 1200; now += 10) {
+    const arrival = next + deliveries[(next / 40) % deliveries.length]
+    if (now >= arrival) {
+      r.time = r.duration - next / 1000
+      Object.assign(k, { x: 2 + next * 0.002, y: 1, walking: true })
+      m.remote.capture(r, 0, arrival)
+      next += 40
+    }
+    const x = m.project(r, 0, idle, now, 0).keepers[0].x
+    assert.ok(x >= prev && x <= k.x)
+    if (now >= 200) worst = Math.max(worst, Math.abs(x - prev - 0.02))
+    prev = x
+  }
+  assert.ok(worst < 0.009, 'uneven steps: ' + worst)
+  assert.equal(m.project(r, 0, idle, 1310, 110).keepers[0].x, k.x)
+})
+
+test('remote turns take the short arc and a hidden ghost loses all earlier poses', () => {
+  const m = new Motion(),
+    r = round()
+  const frame = (tick, x, a, drawAt = tick) => {
+    r.time = r.duration - tick / 1000
+    Object.assign(r.ghost, { x, y: 1, a })
+    m.remote.capture(r, 1, tick)
+    return m.project(r, 1, idle, drawAt, drawAt - tick).ghost
+  }
+  frame(0, 3, 3.1)
+  const turn = frame(40, 3.1, -3.1, 68)
+  assert.ok(Math.abs(turn.a) > 3.13)
+  near(turn.x, 3.05)
+  assert.equal(frame(80, -100, 0).x, -100)
+  assert.equal(frame(120, 3.2, 0).x, 3.2)
+  assert.equal(frame(160, 5.9, 0).x, 5.9)
+  r.victim = 1
+  assert.equal(frame(200, 6, 0).x, 6)
+  r.victim = -1
+  assert.equal(frame(240, 6.1, 0).x, 6.1)
+  m.reset()
+  assert.equal(frame(280, 6.2, 0).x, 6.2)
 })
 
 test('a delayed snapshot replays only the pending portion of a turn, focus and stop', () => {
@@ -168,7 +235,7 @@ for (const [delay, jitter] of [
               : t < 740
                 ? command({ y: 1, focus: true, u: -1 })
                 : idle
-      if (m.urgent(c) || t - sent >= 30) {
+      if (m.urgent(c) || t - sent >= m.interval(c, tv.quality)) {
         inputs.push({ seq: m.next, at: due(t, m.next), c })
         m.sent(t, c)
         sent = t

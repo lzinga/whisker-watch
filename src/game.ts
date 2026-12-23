@@ -325,9 +325,10 @@ export function view(r: Round, id: number): Round {
   }
 }
 function move(p: Point, x: number, y: number, board: Terrain = hall) {
+  if (!x && !y) return
   if (board.ground) return glide(board.ground, p, x, y)
-  if (clear(p.x + x, p.y, 0.2, board)) p.x += x
-  if (clear(p.x, p.y + y, 0.2, board)) p.y += y
+  if (x && clear(p.x + x, p.y, 0.2, board)) p.x += x
+  if (y && clear(p.x, p.y + y, 0.2, board)) p.y += y
 }
 export function walk(p: Actor, c: Input, ghost: boolean, dt: number, board: Terrain = hall) {
   if (p.caught || p.down) return
@@ -367,9 +368,10 @@ export function carryKeepers(
   const hall = layouts[r.variant]
   for (const i of hall.rails.keys()) {
     const a = shuttle(i, before, r.duration, hall)
-    const b = shuttle(i, after, r.duration, hall)
+    let b: Point | undefined
     for (const k of riders) {
       if (k.id === r.ghostId || !k.online || k.down || k.caught || !onShuttle(k, a)) continue
+      b ??= shuttle(i, after, r.duration, hall)
       move(k, b.x - a.x, b.y - a.y, board)
     }
   }
