@@ -2,6 +2,8 @@
 
 [Play Whisker Watch](https://lzinga.github.io/whisker-watch/)
 
+> Yes, I made Whisker Watch entirely with AI. I used these tools to make a game quickly and cheaply in time for Christmas. I just wanted to get the whole family together around the TV and have fun playing as our own cats.
+
 A living-room ghost hunt for 2–8 players. The computer connected to the TV runs the match. Every player needs a separate phone. This build includes a museum with two floor plans, a nighttime Wild Waves map, fourteen playable cats and one ghost. Multiplayer uses phones. **Practice** also works on a single computer or phone without a room.
 
 ### Practice
