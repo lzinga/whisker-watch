@@ -7,7 +7,7 @@ import QRCode from 'qrcode'
 import cats from './cats.json'
 import { controls } from './touch.ts'
 import { intervals } from './feedback.ts'
-import { sizeFor, titles, attractions, floorTilt, type Variant } from './layout.ts'
+import { sizeFor, titles, attractions, floorTilt, terrain, type Variant } from './layout.ts'
 import {
   idle,
   lampRate,
@@ -18,6 +18,7 @@ import {
   POUNCE,
   pounceTarget,
   targets,
+  sees,
   type SoundEvent,
 } from './game.ts'
 import { Room, leader, ready, prefix } from './room.ts'
@@ -100,15 +101,16 @@ function screen(name: string) {
   if (dialog.open) dialog.close()
   mode = name
   for (const e of document.querySelectorAll<HTMLElement>('.screen, #hud')) e.hidden = e.id !== mode
-  show('tools', name !== 'draw')
+  show('tools', name !== 'draw' && name !== 'replay')
   show('menuMusic', name === 'home')
   if (name === 'home' && sound.settings.music) sound.unlock('menu')
-  document.body.classList.toggle('play', name === 'hud')
+  const game = name === 'hud' || name === 'replay'
+  document.body.classList.toggle('play', game)
   document.body.classList.toggle('spectator', !!room?.host)
-  show('backdrop', name !== 'hud')
+  show('backdrop', !game)
   el('backdrop').classList.toggle('soft', name !== 'home')
-  show('world', name === 'hud')
-  show('effects', name === 'hud')
+  show('world', game)
+  show('effects', game)
   wide = false
   el('controls').classList.remove('overview')
   drawStep = -1
@@ -148,7 +150,10 @@ function open(host: boolean, rejoining = false) {
   text('status', host ? 'Opening the gallery…' : 'Finding the TV…')
   key = ''
   if (!host) history.replaceState(null, '', location.pathname + '?room=' + code.value.toUpperCase())
-  room = new Room(host ? '' : code.value.toUpperCase(), refresh, (e) => sound.cue(e))
+  room = new Room(host ? '' : code.value.toUpperCase(), refresh, (e) => {
+    if (e.kind === 'greet' && e.only && room?.state.round) museum?.greet(room.state.round, e.only)
+    sound.cue(e)
+  })
   // Sample phone input and run the TV simulation independently of rendering.
   let previous = performance.now()
   simulation = window.setInterval(() => {
@@ -320,7 +325,14 @@ function refresh() {
       text('mapText', wide ? 'Close map' : 'Map')
       show('radar', !wide)
     } else {
+      // Phones can vote or request a rematch immediately. A vote or a
+      // reconnect during playback must not restart the TV's replay.
+      const available = host && stage === 'end' && room.replay.ready
+      if (available && mode === 'replay') return
+      if (available && mode === 'hud' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+        return playReplay()
       screen('roundOver')
+      show('watchAgain', available)
       const paused = stage === 'paused'
       text('summary', paused ? 'Whisker Watch' : cat.name + ' was the ghost')
       text('result', paused ? 'Hunt paused' : r.win ? 'Keepers win!' : 'Ghost wins!')
@@ -335,6 +347,52 @@ function refresh() {
     }
   }
 }
+let replayStart = 0
+let captionUntil = 0
+function playReplay() {
+  if (!room?.host || room.state.stage !== 'end' || !room.replay.ready || !museum) return
+  const r = room.state.round!
+  screen('replay')
+  museum.reset()
+  replayStart = performance.now()
+  captionUntil = 0
+  text('replayWinner', r.win ? 'Keepers win!' : 'Ghost wins!')
+  el<HTMLImageElement>('replayFace').src = museum.photos[r.ghost.cat]
+  text('replayCaption', cats[r.ghost.cat].name + ' was the ghost')
+  el('replayFill').style.transform = 'scaleX(0)'
+}
+function finishReplay() {
+  if (mode !== 'replay') return
+  screen('roundOver')
+  key = ''
+  refresh()
+}
+function replayFrame(now: number) {
+  if (!room?.host || !museum || room.state.stage !== 'end') return
+  const replay = room.replay.at(Math.max(0, now - replayStart) / 1000)
+  if (!replay) return finishReplay()
+  const r = replay.round
+  const animationTime = replayStart + 1000 * (replay.history[0].time - r.time)
+  museum.draw(r, -1, false, room.state.serial, animationTime, { replay })
+  el('replayFill').style.transform = 'scaleX(' + replay.progress + ')'
+  if (now >= captionUntil) {
+    const name = cats[r.ghost.cat].name
+    const victim = r.keepers.find((k) => k.id === r.victim)
+    const litBy = r.lit && r.keepers.find((k) => sees(k, r.ghost, terrain(r)))
+    const caption = victim
+      ? name + ' grabs ' + cats[victim.cat].name + '!'
+      : litBy
+        ? cats[litBy.cat].name + ' spots ' + name + '!'
+        : name + ' was the ghost'
+    if (el('replayCaption').textContent !== caption) {
+      text('replayCaption', caption)
+      captionUntil = now + 1050
+    }
+  }
+}
+button('watchAgain').onclick = playReplay
+button('skipReplay').onclick = finishReplay
+
 function draw() {
   if (!room || !museum || !room.state.round) return
   const { state, me, host } = room,
@@ -415,7 +473,7 @@ function pulse(now: number) {
     : fx.signal === 'storm'
       ? '#a4ccff'
       : '#6affd3'
-  const shadow = 'inset 0 0 26px 5px ' + color
+  const shadow = (color === '#ff665b' ? 'inset 0 0 38px 8px ' : 'inset 0 0 26px 5px ') + color
   if (node.dataset.color !== color) {
     node.style.boxShadow = shadow
     node.dataset.color = color
@@ -599,7 +657,7 @@ function frame(now: number) {
       sound.feedback.update(cat.fear, now, true)
       pulse(now)
       museum.lastPulse = sound.feedback.edge
-      museum.draw(state.round, 0, wide, state.serial, now, practice.closeUp, practice.following)
+      museum.draw(state.round, 0, wide, state.serial, now, practice)
     }
     if (tour.playing) tour.frame()
     if (mode === 'home' && !dialog.open) {
@@ -610,6 +668,7 @@ function frame(now: number) {
   }
   sound.update(room.state, room.me, now, now - room.lastContact)
   quality(now)
+  if (mode === 'replay') replayFrame(now)
   if (mode === 'draw') draw()
   if (mode === 'hud' && (!dialog.open || room.host)) hunt(now)
 }
@@ -619,7 +678,8 @@ function popup(id: string) {
   resetInput()
   show('phoneMenu', id === 'preferences' && mode === 'hud' && !!room && !room.host)
   show('mirror', !room?.host)
-  show('vibrationNote', !room?.host)
+  show('vibrationNote', !room?.host && !navigator.vibrate)
+  show('tryWarning', !!navigator.vibrate && !room?.host && room?.state.stage !== 'hunt')
   document.querySelector<HTMLButtonElement>('[data-setting="music"]')!.hidden = !!room && !room.host
   document.querySelector<HTMLButtonElement>('[data-setting="buzz"]')!.hidden = !!room?.host
   if (!dialog.open) dialog.showModal()
@@ -680,9 +740,17 @@ musicButton.onclick = () => {
     .setAttribute('aria-pressed', String(sound.settings.music))
   paintMusic()
 }
+button('tryWarning').onclick = () => {
+  const blocked = !sound.feedback.preview()
+  if (blocked) text('vibrationNote', 'This browser blocked vibration. Watch the screen edges for warnings.')
+  show('vibrationNote', blocked)
+}
 for (const control of document.querySelectorAll<HTMLButtonElement>('[data-setting]')) {
   const setting = control.dataset.setting as Setting
-  const paint = () => control.setAttribute('aria-pressed', String(sound.settings[setting]))
+  const paint = () => {
+    control.setAttribute('aria-pressed', String(sound.settings[setting]))
+    if (setting === 'buzz') button('tryWarning').disabled = !sound.settings.buzz
+  }
   control.onclick = () => {
     sound.unlock(mode === 'home' ? 'menu' : !!room?.host)
     sound.toggle(setting)
@@ -861,6 +929,11 @@ button('map').onclick = () => {
 window.addEventListener('blur', resetInput)
 window.addEventListener('keydown', (e) => {
   if (dialog.open) return
+  if (mode === 'replay' && ['Escape', 'Enter', ' '].includes(e.key)) {
+    e.preventDefault()
+    finishReplay()
+    return
+  }
   if (
     mode !== 'hud' &&
     mode !== 'draw' &&

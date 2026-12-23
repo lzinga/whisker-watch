@@ -3,7 +3,8 @@ import { Ambience, atmosphere, places } from './ambience.ts'
 import { Feedback, tension, easePressure } from './feedback.ts'
 import { nearby } from './contours.ts'
 import { layouts } from './layout.ts'
-import { type SoundEvent } from './game.ts'
+import { REVIVE, type Round, type SoundEvent } from './game.ts'
+import { Score } from './score.ts'
 import type { State } from './room.ts'
 
 const music = ['ghouls', 'mansion', 'manor']
@@ -53,8 +54,14 @@ export class Sound {
   pressure = 0
   private welcomeAt = 0
   private melody?: GainNode
+  private score?: Score
   private beamAt = -Infinity
   private answerAt = Infinity
+  private held = 0
+  private lostAt = 0
+  private slipAt = 0
+  private recovery = 0
+  private display = 0
   beatAt = 0
   whisperAt = 0
   rattleAt = 0
@@ -128,6 +135,7 @@ export class Sound {
       this.melody = ac.createGain()
       this.melody.gain.value = +this.settings.music
       this.melody.connect(this.out!)
+      this.score = new Score(ac, this.melody)
     }
     if (ac.state !== 'running') ac.resume().catch(() => {})
     if ((host || this.menu) && !this.decks.length) {
@@ -189,6 +197,44 @@ export class Sound {
       if (this.fade) this.decks[this.fade.old].audio.play().catch(() => {})
     }
   }
+  private get lead() {
+    return this.fade && this.fade.elapsed < 1.75 ? this.fade.old : this.track
+  }
+  private moments(r: Round | undefined, dt: number, now: number) {
+    // Let a brief wobble of the lantern pass. Only play the retreat after
+    // sustained contact, and leave the heart-break cue its own space.
+    if (!r || r.escape || r.victim >= 0 || r.dark) {
+      this.held = this.lostAt = 0
+    } else if (r.lit) {
+      this.held += dt
+      this.lostAt = 0
+    } else if (this.held) {
+      if (!this.lostAt) this.lostAt = now
+      if (now - this.lostAt >= 170) {
+        if (this.held >= 0.42 && now >= this.slipAt) {
+          this.slipAt = now + 2400
+          this.sweep(2600, 480, 0.48, 0.13)
+          const wisp = this.sample('foley/ghost', 0.092)
+          if (wisp) wisp.playbackRate.value = 1.54
+        }
+        this.held = this.lostAt = 0
+      }
+    }
+    // Follow the furthest rescue. A slipping beam can't repeatedly ring
+    // the same note, and two simultaneous revivals don't double the volume.
+    let progress = 0
+    if (r)
+      for (const k of r.keepers) if (k.online && k.down) progress = Math.max(progress, k.revive / REVIVE)
+    if (!progress) this.recovery = 0
+    const step = Math.floor(progress * 3)
+    if (step > this.recovery && step < 3) {
+      this.recovery = step
+      const hz = step === 1 ? 392 : 523
+      this.note(hz, hz, 0.78, 0, 0.083)
+      this.note(hz * 2, hz * 2, 0.4, 0, 0.029)
+      this.note(hz * 3, hz * 3, 0.19, 0, 0.018)
+    }
+  }
   mix(state: State, dt: number, now: number) {
     const ac = this.context!,
       active = state.stage === 'hunt',
@@ -207,6 +253,7 @@ export class Sound {
     if (place.dark || !place.park || !active) this.stopTrain()
     else if (place.train > 0.33 && now > this.trainAt) this.train(0.08 + 0.118 * place.train, now)
     const lighting = active && !!r?.lit
+    this.moments(active ? r : undefined, dt, now)
     if (!lighting) this.answerAt = Infinity
     if (nearest < 1.85 && !lighting && now > this.beatAt) {
       const danger = 1 - nearest / 1.85
@@ -219,21 +266,24 @@ export class Sound {
     }
     if (!this.settings.music || this.track < 0) return
     // Answer the opening bells with a quieter phrase while the team holds aim.
-    if (lighting && ac.currentTime >= this.answerAt && this.melody) {
-      this.phrase([784, 659, 1047], 0.044, 0.14)
+    if (lighting && !r?.escape && ac.currentTime >= this.answerAt) {
+      this.score?.answer(this.lead, true)
       this.answerAt = ac.currentTime + 1.4
     }
     const rate = active ? 0.96 + this.pressure * 0.24 : 1
+    const duck = now < this.duck
+    const lead = this.lead
+    const drive =
+      this.score?.mix(lead, this.decks[lead].audio, active ? r : undefined, this.pressure, duck) ?? 0
     const level = active
       ? place.dark
         ? 0.132
-        : 0.29 + 0.095 * this.pressure
+        : 0.29 + 0.095 * this.pressure - 0.145 * drive
       : state.stage === 'draw'
         ? 0.16
         : state.stage === 'paused'
           ? 0.09
           : 0.3
-    const duck = now < this.duck
     const reward = lighting || ac.currentTime - this.beamAt < 0.62
     this.master!.gain.setTargetAtTime(
       level * (duck ? 0.32 : reward ? 0.57 : 1),
@@ -280,6 +330,8 @@ export class Sound {
     this.fx = undefined
     this.melody?.disconnect()
     this.melody = undefined
+    this.score = undefined
+    this.held = this.lostAt = this.slipAt = this.recovery = 0
     this.beamAt = -Infinity
     this.answerAt = Infinity
     this.wasDark = false
@@ -293,6 +345,7 @@ export class Sound {
       this.decks.forEach((d) => (d.audio.playbackRate = 1))
     }
     this.serial = 0
+    this.lastTime = 180
     this.lastStep = 0
   }
   stopTrain() {
@@ -335,14 +388,6 @@ export class Sound {
     sound.start(start)
     if (limit) sound.stop(start + limit)
     return sound
-  }
-  private phrase(notes: number[], volume: number, spacing: number, delay = 0) {
-    if (!this.melody || !this.settings.music) return
-    for (const [i, hz] of notes.entries()) {
-      const start = delay + i * spacing
-      this.note(hz, hz, 0.57, start, volume, 'sine', this.melody)
-      this.note(hz * 2.002, hz * 2, 0.22, start, volume * 0.26, 'sine', this.melody)
-    }
   }
   note(
     hz: number,
@@ -392,8 +437,19 @@ export class Sound {
     src.start()
     src.stop(t + duration)
   }
-  cue({ kind, ride, voice }: SoundEvent, vibrate = true) {
+  cue({ kind, ride, voice, only }: SoundEvent, vibrate = true) {
     if (document.hidden) return
+    if (kind === 'greet') {
+      // One soft call and reply on the shared speakers, without a phone alert.
+      if (this.host) {
+        const first = this.sample('silas', 0.125)
+        const reply = this.sample('silas', 0.092, 0.3)
+        const high = (only?.[0] ?? 0) % 2 === 0
+        if (first) first.playbackRate.value = high ? 1.82 : 1.49
+        if (reply) reply.playbackRate.value = high ? 1.49 : 1.82
+      }
+      return
+    }
     if (!this.host && vibrate) this.feedback.play(kind, performance.now())
     if (kind === 'join') {
       if (!this.host || !this.context || !this.settings.effects) return
@@ -433,16 +489,26 @@ export class Sound {
         this.sample('foley/ghost', 0.21, 0.16)
         this.sample(alternate ? 'sting2' : 'sting', 0.13, 0.06)
       }
-    } else if (['revive', 'save', 'bell', 'heart'].includes(kind)) {
-      const win = kind === 'save' || kind === 'revive' || kind === 'heart'
-      if (this.host && win) this.sample('places/chimes', 0.16, 0.08)
-      if (kind === 'bell') this.sample('foley/bell', 0.22)
-      if (!win) this.sweep(480, 1800, 0.85, 0.13)
-      ;(win ? [523, 659, 784, 1047] : [587, 440, 349, 147]).forEach((v, i) =>
-        this.note(v, win ? v : v * 0.88, 1, i * 0.11, 0.07, win ? 'sine' : 'triangle'),
-      )
+    } else if (kind === 'revive') {
+      if (this.host) this.sample('places/chimes', 0.16, 0.08)
+      ;[523, 659, 784, 1047].forEach((v, i) => this.note(v, v, 1, i * 0.11, 0.07))
+    } else if (kind === 'save') {
+      // A save also fires a beam. Leave space for the impact first.
+      this.sweep(530, 2900, 0.56, 0.095)
+      this.note(523, 784, 0.46, 0.42, 0.064)
+      this.note(1047, 1047, 0.8, 0.6, 0.065)
+      this.answerAt = Infinity
+    } else if (kind === 'heart') {
+      if (this.host) this.sample('foley/glass', 0.205)
+      this.note(156, 52, 0.46, 0, 0.14, 'triangle')
+      ;[784, 1175, 1568].forEach((v, i) => this.note(v, v, 0.68, 0.12 + i * 0.068, 0.055))
+      this.answerAt = Infinity
+    } else if (kind === 'bell') {
+      this.sample('foley/bell', 0.22)
+      this.sweep(480, 1800, 0.85, 0.13)
+      ;[587, 440, 349, 147].forEach((v, i) => this.note(v, v * 0.88, 1, i * 0.11, 0.07, 'triangle'))
     } else if (kind === 'meow') {
-      this.sample('silas', 0.49)
+      this.sample('silas', this.host ? 0.33 : 0.49)
     } else if (kind === 'charge' || kind === 'low') {
       this.note(kind === 'charge' ? 440 : 293, kind === 'charge' ? 880 : 147, 0.35)
     } else if (kind === 'slam') {
@@ -458,9 +524,23 @@ export class Sound {
         if (water) water.playbackRate.value = ride === 1 ? 0.82 : 1.35
       }
     } else if (kind === 'rattle') {
-      this.sample('foley/glass', 0.155)
-      this.sample('foley/frame', 0.17, 0.1)
-      this.sample('foley/voices', 0.07, 0.19)
+      // Alternate the gallery hauntings without giving away direction.
+      if (!this.host) return
+      if (this.display === 0) {
+        this.sample('foley/glass', 0.155)
+        this.sample('foley/frame', 0.17, 0.1)
+        this.sample('foley/voices', 0.07, 0.19)
+      } else if (this.display === 1) {
+        this.sample('foley/wood1', 0.11)
+        this.sample('foley/wood2', 0.14, 0.37)
+        this.sample('foley/voices2', 0.092, 0.68)
+      } else {
+        this.sample('foley/frame', 0.115)
+        this.sample('foley/glass', 0.16, 0.29)
+        const echo = this.sample('foley/glass', 0.084, 0.63)
+        if (echo) echo.playbackRate.value = 0.69
+      }
+      this.display = (this.display + 1 + Math.floor(Math.random() * 2)) % 3
     } else if (kind === 'blackout' || kind === 'outage') {
       this.sample('foley/switch', 0.24)
       this.sample('foley/arc', 0.15, 0.13)
@@ -469,18 +549,21 @@ export class Sound {
       const now = this.context?.currentTime
       if (now === undefined || now - this.beamAt < 0.65) return
       this.beamAt = now
-      this.sample('foley/lantern-hit', this.host ? 0.55 : 0.31)
-      if (this.host && this.melody && this.settings.music) {
+      this.sample('foley/lantern-hit', this.host ? 0.415 : 0.31)
+      if (this.host && this.track >= 0 && this.settings.music) {
         // Let the impact land before the music answers.
-        this.phrase([392, 523, 659, 1047], 0.052, 0.088, 0.14)
+        this.score?.answer(this.lead, false)
         this.answerAt = now + 0.83
       }
     } else if (kind === 'dash') {
       this.note(810, 99, 0.3, 0, 0.08, 'triangle')
       this.sweep(2900, 210, 0.52, 0.24)
-    } else if (kind === 'finale' || kind === 'lastStand') {
+    } else if (kind === 'lastStand') {
       this.sample('foley/bell', 0.145)
-      ;[220, 330, 440, 659, 880].forEach((f, i) => this.note(f, f, 0.94, i * 0.118, 0.065, 'triangle'))
+      ;[392, 294, 196].forEach((f, i) => this.note(f, f, 1.22, i * 0.29, 0.073, 'triangle'))
+    } else if (kind === 'finale') {
+      this.sample('foley/bell', 0.145)
+      ;[196, 294, 392, 587, 784].forEach((f, i) => this.note(f, f, 0.94, i * 0.118, 0.065, 'triangle'))
     } else if (kind === 'keepersWin' || kind === 'ghostWins') {
       const won = kind === 'keepersWin'
       this.duck = performance.now() + 1600
@@ -490,6 +573,14 @@ export class Sound {
         this.note(f, won ? f : f * 0.95, i === 4 ? 1.6 : 0.64, i * 0.145, 0.06, won ? 'sine' : 'triangle'),
       )
     }
+  }
+  clock(time: number) {
+    const sec = Math.ceil(time)
+    if (sec === this.lastTime) return
+    // The finale cue already rings the bell at 30 seconds.
+    if ([120, 60, 0].includes(sec)) this.sample('foley/bell', 0.13)
+    else if (sec <= 12) this.sample(sec % 2 ? 'foley/tick' : 'foley/tock', 0.08)
+    this.lastTime = sec
   }
   update(state: State, id: number, now: number, age = 0) {
     const r = state.round
@@ -528,12 +619,7 @@ export class Sound {
       this.sample(Math.random() < 0.5 ? 'foley/breath' : 'foley/breath2', 0.078)
     }
     if (!this.host) return
-    const sec = Math.ceil(r.time)
-    if (sec !== this.lastTime) {
-      if ([120, 60, 30, 0].includes(sec)) this.sample('foley/bell', 0.13)
-      else if (sec <= 12) this.sample(sec % 2 ? 'foley/tick' : 'foley/tock', 0.08)
-      this.lastTime = sec
-    }
+    this.clock(r.time)
     const elapsed = r.duration - r.time
     // No glass display rattles, whispered galleries or floorboards beside the lake.
     if (r.variant === 'waves') return

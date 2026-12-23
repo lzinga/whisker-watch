@@ -1,4 +1,5 @@
-import { createRound } from './game.ts'
+import { createRound, HEART, REVIVE, type Round } from './game.ts'
+import { mixes } from './score.ts'
 import type { State } from './room.ts'
 import type { Sound } from './sound.ts'
 
@@ -30,10 +31,17 @@ const chapters = [
     'ears',
   ],
 ]
-const seconds = 6
+const chases = [
+  [
+    mixes[0],
+    'Plucked strings and tiny bells pick up the chase. Listen for a ghost slipping out of the light.',
+    'ghost',
+  ],
+  [mixes[1], 'Low drums and swelling chords roll in. Hold the beam until a ghost heart shatters.', 'waves'],
+  [mixes[2], 'Quick strings race the clock. Two climbing notes lead into a last-second rescue.', 'ears'],
+]
 const get = (id: string) => document.getElementById(id)!
 const seats = [0, 1].map((id) => ({ id, cat: id, online: true, volunteer: id === 0 }))
-const duration = seconds * chapters.length
 const clock = (s: number) => '0:' + Math.floor(s).toString().padStart(2, '0')
 
 // Stage the real TV mixer locally. No PeerJS room, controller messages or
@@ -46,27 +54,40 @@ export class Tour {
   playing = false
   meter?: AnalyserNode
   data = new Uint8Array(128)
-  buttons = chapters.map(([title, , icon], i) => {
-    const b = document.createElement('button')
-    b.innerHTML =
-      '<svg><use href="#' +
-      icon +
-      '"/></svg><span>' +
-      title +
-      '</span><small>' +
-      clock(i * seconds) +
-      '</small>'
-    b.onclick = () => this.play(i)
-    get('chapters').append(b)
-    return b
-  })
+  scenes = chapters
+  seconds = 6
+  buttons: HTMLButtonElement[] = []
   constructor(private sound: Sound) {
-    get('tourPlay').onclick = () => (this.playing ? this.stop() : this.play(0))
+    get('tourPlay').onclick = () => (this.playing ? this.stop() : this.play(0, this.scenes))
+    get('tourScenes').onclick = () => this.play()
+    get('tourScores').onclick = () => this.play(0, chases)
   }
-  play(i = 0) {
+  private playlist(scenes: string[][]) {
+    this.scenes = scenes
+    this.seconds = scenes === chases ? 12 : 6
+    get('tourScenes').setAttribute('aria-pressed', String(scenes === chapters))
+    get('tourScores').setAttribute('aria-pressed', String(scenes === chases))
+    get('chapters').replaceChildren()
+    this.buttons = scenes.map(([title, , icon], i) => {
+      const b = document.createElement('button')
+      b.innerHTML =
+        '<svg><use href="#' +
+        icon +
+        '"/></svg><span>' +
+        title +
+        '</span><small>' +
+        clock(i * this.seconds) +
+        '</small>'
+      b.onclick = () => this.play(i, scenes)
+      get('chapters').append(b)
+      return b
+    })
+  }
+  play(i = 0, scenes = chapters) {
     if (this.playing) this.stop()
+    if (!this.buttons.length || scenes !== this.scenes) this.playlist(scenes)
     const sound = this.sound
-    sound.unlock(true, i > 0 ? 1 : 0)
+    sound.unlock(true, scenes === chases ? i : i > 0 ? 1 : 0)
     const ac = sound.context
     if (!ac || (!sound.settings.music && !sound.settings.effects)) {
       get('tourTitle').textContent = 'Sound is off'
@@ -86,7 +107,7 @@ export class Tour {
     sound.out!.connect(this.meter)
     this.playing = true
     get('tourPlay').textContent = 'Stop'
-    this.start = ac.currentTime - i * seconds
+    this.start = ac.currentTime - i * this.seconds
     this.previous = ac.currentTime
     this.current = -1
     this.frame()
@@ -97,7 +118,7 @@ export class Tour {
     if (this.meter) this.sound.out?.disconnect(this.meter)
     this.meter = undefined
     this.sound.stop()
-    get('tourPlay').textContent = 'Play tour'
+    get('tourPlay').textContent = this.scenes === chases ? 'Play mixes' : 'Play tour'
     get('tourMix').textContent = 'Sound room'
     this.buttons.forEach((b) => b.removeAttribute('aria-current'))
     this.paintMeter()
@@ -121,6 +142,8 @@ export class Tour {
     if (!this.playing) return
     const sound = this.sound,
       t = sound.context!.currentTime
+    const { seconds, scenes } = this
+    const duration = seconds * scenes.length
     const elapsed = Math.max(0, t - this.start),
       i = Math.floor(elapsed / seconds),
       s = elapsed % seconds
@@ -129,36 +152,71 @@ export class Tour {
     this.previous = t
     get('tourTime').textContent = clock(Math.min(duration, elapsed)) + ' / ' + clock(duration)
     get('tourBar').style.transform = 'scaleX(' + Math.min(1, elapsed / duration) + ')'
-    if (i >= chapters.length) {
+    if (i >= scenes.length) {
       this.stop()
       return
     }
     if (i !== this.current) {
-      this.state.venue = i === 0 ? 'museum' : 'waves'
+      this.state.venue = i === 0 || (scenes === chases && i === 2) ? 'museum' : 'waves'
+      if (scenes === chases) {
+        sound.venue = this.state.venue
+        if (sound.track !== i) sound.play(i)
+      }
       this.state.round = createRound(seats, () => 0, this.state.venue)
       sound.trainAt = Infinity
       this.current = i
       this.buttons.forEach((b, n) => b.setAttribute('aria-current', String(i === n)))
-      get('tourTitle').textContent = chapters[i][0]
-      get('tourLine').textContent = chapters[i][1]
+      get('tourTitle').textContent = scenes[i][0]
+      get('tourLine').textContent = scenes[i][1]
     }
-    const r = this.state.round!,
+    const r = this.state.round!
+    const at = (sec: number) => s >= sec && s - dt < sec
+    if (scenes === chases) this.chase(r, i, s, at)
+    else this.scene(r, i, s, at)
+    sound.mix(this.state, dt, performance.now())
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.paintMeter()
+  }
+  private scene(r: Round, i: number, s: number, at: (sec: number) => boolean) {
+    const sound = this.sound,
       k = r.keepers[0]
     k.x = i === 1 ? 36 : 10
     k.y = i === 1 ? 10 : 5
     r.ghost.y = k.y
     r.ghost.x = k.x + (i === 3 ? Math.max(0.65, 5.7 - s * 1.32) : 9)
-    r.dark = i === 4 && s >= 0.32 && s < 3.32 ? 3.32 - s : 0
-    const at = (sec: number) => s >= sec && s - dt < sec
+    r.dark = i === 4 && s >= 0.1 && s < 3.1 ? 3.1 - s : 0
     if (i === 0 && at(1.2)) sound.sample('foley/wood1', 0.155, 0, -0.36)
     if (i === 0 && at(3.4)) sound.cue({ kind: 'rattle' })
     if (i === 2 && at(0.38)) sound.cue({ kind: 'rattle', ride: 0 })
-    r.lit = i === 3 && s >= 4.9 && s < 6.9
+    r.lit = i === 3 && s >= 4.9
     if (i === 3 && at(4.9)) sound.cue({ kind: 'beam' })
-    if (i === 4 && at(0.32)) sound.cue({ kind: 'blackout' })
+    if (i === 4 && at(0.1)) sound.cue({ kind: 'blackout' })
     if (i === 5 && at(0.6)) sound.cue({ kind: 'meow' })
-    if (i === 5 && at(2.2)) sound.cue({ kind: 'revive' })
-    sound.mix(this.state, dt, performance.now())
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.paintMeter()
+    if (i === 5) {
+      k.down = s < 1 + REVIVE
+      k.revive = Math.max(0, s - 1)
+      if (at(1 + REVIVE)) sound.cue({ kind: 'revive' })
+    }
+  }
+  private chase(r: Round, i: number, s: number, at: (sec: number) => boolean) {
+    const sound = this.sound,
+      k = r.keepers[0]
+    k.x = i === 1 ? 36 : 10
+    k.y = r.ghost.y = 8
+    r.ghost.x = k.x + Math.max(1.2, 5.6 - s * 1.26, (s - 7) * 1.8)
+    if (i === 2) {
+      r.time = 17 - s
+      sound.clock(r.time)
+      k.down = s >= 6 && s < 7 + REVIVE
+      k.revive = Math.max(0, s - 7)
+      if (at(6.2)) sound.cue({ kind: 'meow' })
+      if (at(7 + REVIVE)) sound.cue({ kind: 'revive' })
+      return
+    }
+    r.lit = s >= 6 && s < (i === 0 ? 6.8 : 6 + HEART)
+    if (at(6)) sound.cue({ kind: 'beam' })
+    if (i === 1 && s >= 6 + HEART) {
+      r.escape = Math.max(0, 6 + HEART + 2.25 - s)
+      if (at(6 + HEART)) sound.cue({ kind: 'heart' })
+    }
   }
 }

@@ -16,13 +16,22 @@ export function tension(r: Round) {
 export function easePressure(current: number, target: number, dt: number) {
   return current + (target - current) * (1 - Math.exp(-dt / (target > current ? 0.4 : 1.87)))
 }
-export const intervals = [0, 1100, 810, 565, 375, 235]
-const durations = [0, 18, 27, 38, 53, 72]
+// Each group gets a quiet gap before the next one. Level four starts at
+// 1.8 units, just before the ghost can pounce at 1.52.
+export const intervals = [0, 1050, 800, 650, 540, 445]
+export const warnings = [
+  [],
+  [58],
+  [74, 94, 54],
+  [104, 70, 82],
+  [120, 65, 72, 55, 72],
+  [136, 40, 86, 40, 76],
+]
 export const signals = {
   storm: [68, 54, 36],
-  scare: [105, 48, 130],
+  scare: [190, 65, 85, 60, 210],
   dash: [36],
-  pounce: [60, 45, 38],
+  pounce: [115, 50, 75],
   save: [32, 56, 32],
   revive: [24, 48, 24, 48, 52],
   heart: [104, 44, 90],
@@ -46,8 +55,14 @@ export class Feedback {
   signal: Signal | 'proximity' = 'proximity'
   private pulse(value: number | number[]) {
     try {
-      navigator.vibrate?.(value)
-    } catch {}
+      return navigator.vibrate?.(value)
+    } catch {
+      return false
+    }
+  }
+  preview() {
+    // A single burst from Settings, independent of the live warning clock.
+    return this.enabled && !document.hidden && this.pulse(warnings[4])
   }
   cancel() {
     if (this.last || this.until) this.pulse(0)
@@ -55,7 +70,10 @@ export class Feedback {
   }
   play(kind: string, now: number) {
     if (!this.enabled || document.hidden || !Object.hasOwn(signals, kind)) return
-    if (now < this.until && this.signal === 'storm' && kind !== 'keepersWin' && kind !== 'ghostWins') return
+    if (now < this.until && kind !== 'keepersWin' && kind !== 'ghostWins') {
+      if (this.signal === 'storm' && kind !== 'scare') return
+      if (this.signal === 'scare' && kind !== 'save') return
+    }
     this.signal = kind as Signal
     const pattern = signals[this.signal]
     this.until = now + pattern.reduce((a, b) => a + b, 0) + 75
@@ -77,7 +95,7 @@ export class Feedback {
     if (now >= this.next || fear > this.last) {
       this.signal = 'proximity'
       this.edge = now
-      this.pulse(durations[fear])
+      this.pulse(warnings[fear])
       this.next = now + intervals[fear]
     }
     this.last = fear

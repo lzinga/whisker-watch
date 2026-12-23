@@ -48,6 +48,10 @@ Shine on a sleeping cat for three seconds to wake it. The pink arrow points to a
 
 ### TV and phones
 
+When two calm cats pass one another, they can trade glances, nod and slow-blink. Listen for a soft pair of chirps on the TV. Each pair must separate before greeting again, and the room gets at most one exchange every seven seconds.
+
+At the end of a hunt, the TV replays the last few seconds with the ghost visible. Faint trails show where each character went, and the finish plays in slow motion. Choose **Skip** or press Escape to go straight to results. Choose **Watch replay** to see it again. Reduced motion disables automatic playback. Phones go straight to results so everyone can volunteer for the next hunt. Only the TV keeps the short history in memory, and it clears it when the next round starts or you return to the lobby.
+
 Each keeper's face follows the same five warning levels as the phone. As the warning grows, pupils widen, ears flatten and whiskers pull back. Cats glance toward a nearby meow, a rattling display, a slamming gate or a passing ride. Thunder makes them blink. The direction of a hidden ghost never guides their gaze. Focusing the lantern reduces distractions, and the head turn leaves the beam on target. Reduced motion keeps the expression steady at each warning level.
 
 The museum casts moonlight through the window panes and lights the display cases. Wild Waves has moving reflections, mist, ride lights and fireflies. Both maps project shadows from the modeled scenery. The game drops optional atmospheric effects on slow devices. If frames keep stalling, it reduces the resolution of the 3D scene separately from the controls and names.
@@ -83,13 +87,23 @@ On the home screen choose **Sound room** for a 36-second tour of the live TV mix
 | 0:12 | A Wild Thing train rushes past |
 | 0:18 | The music accelerates and a heartbeat warns of a nearby ghost |
 | 0:24 | Blackout muffles the score until a shimmer signals the return of power |
-| 0:30 | Silas meows and a rising chime celebrates a revival |
+| 0:30 | Silas meows, two notes mark rescue progress and chimes celebrate the revival |
+
+Choose **Sound room → Chase mixes** for three 12-second scenes. Tap a title to jump straight to it. These are the same arrangements that join the songs during play.
+
+| Time | Mix | Listen for |
+| --- | --- | --- |
+| 0:00 | Clockwork · Glowing Ghouls | Plucked strings and little bells, then a ghost slipping out of the light |
+| 0:12 | Undertow · Sparkly Spooky Mansion | Low drums and soft swells, followed by a shattering heart |
+| 0:24 | Tiptoe · Sparkly Spook Manor | Quick strings and doubling drums in the final seconds of a rescue |
+
+The new instruments follow the playback clock of each song. They fade in as danger rises, leave room for the cats during a scare and build again for the last keeper or final 30 seconds. Catching the ghost plays one of three short musical replies. Under **Settings**, the **Music** switch controls these parts and the original songs. The **Effects** switch controls the lantern impact, escape, recovery notes, heartbeat and clock. Museum hauntings alternate between rattling frames, whispered footsteps and an echo of breaking glass.
 
 In a live match the public keepers affect the water level in the mix and bring the train within earshot. Haunting a ride triggers its own sound. The stereo effects never give away the ghost's direction. The TV plays the full mix. Each phone keeps local alerts and controls.
 
 Choosing Wild Waves in the lobby crossfades to Sparkly Spooky Mansion. The museum opens with Glowing Ghouls. All three original songs rotate on the TV as the family plays. The chase music responds to active keepers, Pounce, Dash, Blackout, stolen bells, lost hearts, the last keeper and the final 30 seconds. Speed ranges from 96% to 120%. A close encounter adds a heartbeat. Thunder, tremors, whispers and power cuts complicate the search.
 
-Phone warnings have five levels of urgency. Pounce, scares, rescues, heart loss and storms have distinct patterns. Sound can be muted separately. Stale proximity warnings stop after 650 ms. Phones without browser vibration show visual pulses. Reduced-motion mode uses a steady danger ring. Actual vibrations depend on the device and browser.
+Phone warnings build from a spaced tap to a double heartbeat and then three rapid buzzes just before pounce range. A grab has its own long, short, long pattern. Open **Settings → Try warning** before a round to feel the triple buzz. Pounce, rescues, heart loss and storms have distinct patterns. Sound can be muted separately. Stale proximity warnings stop after 650 ms. Phones without browser vibration show visual pulses. Reduced-motion mode uses a steady danger ring. Actual vibrations depend on the device and browser.
 
 ## Development
 

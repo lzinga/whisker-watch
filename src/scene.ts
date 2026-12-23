@@ -31,6 +31,7 @@ import {
   lampOn,
 } from './game.ts'
 import type { Actor, Point, Round } from './game.ts'
+import type { ReplayFrame } from './replay.ts'
 import cats from './cats.json'
 
 const TAU = Math.PI * 2
@@ -40,6 +41,40 @@ function ease(v: number) {
 }
 const gentle = matchMedia('(prefers-reduced-motion: reduce)')
 const clamp = (v: number, l: number, h: number) => Math.max(l, Math.min(v, h))
+
+function replayTrails(
+  c: CanvasRenderingContext2D,
+  { round, history }: ReplayFrame,
+  px: (p: Point) => number,
+  py: (p: Point) => number,
+  pixel: number,
+) {
+  c.save()
+  c.lineWidth = 2.3 * pixel
+  c.lineCap = 'round'
+  for (const actor of [...round.keepers, round.ghost]) {
+    const ghost = actor === round.ghost
+    c.strokeStyle = ghost ? '#87fff1' : cats[actor.cat].ring
+    let newer = actor
+    for (let i = history.length - 1; i >= 0; i--) {
+      const frame = history[i]
+      const age = frame.time - round.time
+      if (age > 3.2) break
+      const past = ghost ? frame.ghost : frame.keepers.find((k) => k.id === actor.id)
+      if (!past || !past.online || past.cat !== actor.cat || !newer.online) break
+      const d = distance(newer, past)
+      if (d > 0.005 && d < 0.95 && !past.down && !newer.down) {
+        c.globalAlpha = 0.44 * (1 - age / 3.2)
+        c.beginPath()
+        c.moveTo(px(past), py(past))
+        c.lineTo(px(newer), py(newer))
+        c.stroke()
+      }
+      newer = past
+    }
+  }
+  c.restore()
+}
 
 export function radar(canvas: HTMLCanvasElement, r: Round, me: number) {
   const hall = layouts[r.variant],
@@ -463,6 +498,14 @@ export class Museum {
   startle(cat: number) {
     this.faces.get('head' + cat)?.startle()
   }
+  greet(round: Round, pair: number[]) {
+    for (const k of round.keepers) {
+      if (k.id === pair[0] || k.id === pair[1]) {
+        const reply = k.id === pair[1]
+        this.faces.get('head' + k.cat)?.greet(pair[reply ? 0 : 1], reply)
+      }
+    }
+  }
   hotspots: { x: number; y: number }[] = []
   draw(
     raw: Round,
@@ -470,10 +513,13 @@ export class Museum {
     zoomOut: boolean,
     serial: number,
     now: number,
-    closeUp = false,
-    following = false,
+    {
+      closeUp = false,
+      following = false,
+      replay,
+    }: { closeUp?: boolean; following?: boolean; replay?: ReplayFrame } = {},
   ) {
-    const r = me === -1 ? view(raw, -1) : raw
+    const r = me === -1 ? (replay?.round ?? view(raw, -1)) : raw
     const c = this.ctx
     if (this.previous && now - this.previous > 71) this.slowFrames = Math.min(45, this.slowFrames + 2)
     else this.slowFrames = Math.max(0, this.slowFrames - 0.12)
@@ -536,12 +582,12 @@ export class Museum {
     let width = phoneMap
       ? Math.max(1.6 * W, (1.145 * H * w) / h)
       : full
-        ? Math.max(W + 1.9, (1.0725 * H * w) / h)
+        ? Math.max(W + 1.9, ((replay ? 1.13 : 1.0725) * H * w) / h)
         : closeUp
           ? Math.max(3.25, ((self?.caught ? 3.68 : 3.1) * w) / h)
           : Math.max(10.5, (6.15 * w) / h)
     let x = W / 2,
-      y = H * (phoneMap ? 0.435 : 0.465)
+      y = H * (phoneMap ? 0.435 : replay ? 0.5 : 0.465)
     if (self?.caught && !full) {
       // Keep the lunging ghost clear of the phone's status bar.
       x = self.x
@@ -683,6 +729,7 @@ export class Museum {
       const lean = gentle.matches ? 0 : Math.sin(t * 1.58 + k.cat) * 0.038
       head.rotation.x =
         0.46 +
+        0.155 * pose.nod +
         flinch * 0.14 +
         breath * 0.021 +
         (k.focus ? 0.05 : 0) +
@@ -691,6 +738,7 @@ export class Museum {
         leap * 0.105 -
         0.18 * fold
       head.rotation.z =
+        0.1 * pose.nod * pose.gaze +
         0.033 * tremble +
         flinch * 0.13 * Math.sin(t * 12) +
         step * 0.046 +
@@ -836,6 +884,7 @@ export class Museum {
       }
     }
     c.globalCompositeOperation = 'source-over'
+    if (replay) replayTrails(c, replay, px, py, pixel)
     for (const i of r.active) {
       const s = stations[i]
       glow(c, px(s), py(s, 0.45), scale * 1.44, '#33e7cb64')
@@ -878,7 +927,7 @@ export class Museum {
       }
       if (k.safe) ring(k, 0.76, '#81fedd', 0.05)
       if (k.refill) ring(k, 0.89, gold, 0.09, k.refill / REFILL)
-      if (k.fear && !hunter) {
+      if (k.fear && !hunter && !replay) {
         const phase = gentle.matches
           ? 0.35
           : ((now - (me === k.id ? this.lastPulse : 0)) % intervals[k.fear]) / intervals[k.fear]
@@ -910,12 +959,13 @@ export class Museum {
           c.stroke()
         }
       } else if (k.id !== me || k.fear) {
+        const warning = !replay && k.fear
         label(
           k,
-          k.fear ? (k.fear >= 4 ? '!' : '?') : cats[k.cat].name,
-          k.fear >= 4 ? '#ff926c' : color,
+          warning ? (k.fear >= 4 ? '!' : '?') : cats[k.cat].name,
+          warning && k.fear >= 4 ? '#ff926c' : color,
           phoneMap && big ? 3.15 : 2.14,
-          k.fear ? 0.48 : 0.31,
+          warning ? 0.48 : 0.31,
         )
       }
     }
@@ -932,7 +982,7 @@ export class Museum {
       aura.addColorStop(1, '#60ffe800')
       c.fillStyle = aura
       c.fillRect(gx - radius * 1.25, gy - radius * 1.25, radius * 2.5, radius * 2.5)
-      if (!gentle.matches && (hunter || r.lit))
+      if (!gentle.matches && (hunter || r.lit || replay))
         this.spiritMotion.shimmer(c, gx, gy, radius, t, ghost, tilt, this.light.emitters, px, py)
       if (hunter && r.victim >= 0) ring(g, POUNCE, '#ffcb78', 0.12, r.grab / r.hold)
       if (r.escape) ring(g, 0.9, '#cbbcff', 0.053, r.escape / 2.25)

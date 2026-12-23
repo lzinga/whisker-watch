@@ -321,12 +321,24 @@
       </div>
       <div id="turn">Turn your phone sideways to play</div>
     </section>
+    <section id="replay" class="screen" hidden aria-label="End of round replay">
+      <header>
+        <span class="replayBadge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6 3 12l9 6zM21 6l-9 6 9 6z"/></svg> Replay</span>
+        <h2 id="replayWinner"></h2>
+        <button id="skipReplay" title="Skip replay (Esc)">Skip <svg><use href="#next" /></svg></button>
+      </header>
+      <footer>
+        <div class="replayStory"><img id="replayFace" alt="" /><svg><use href="#ghost" /></svg><b id="replayCaption"></b></div>
+        <div class="replayTrack"><div id="replayFill"></div></div>
+      </footer>
+    </section>
     <section id="roundOver" class="screen center" hidden>
       <div class="panel compact">
         <div class="eyebrow" id="summary"></div>
         <h2 id="result"></h2>
         <p id="reason"></p>
         <button class="main gold" id="again"></button>
+        <button class="quiet" id="watchAgain" hidden>Watch replay</button>
         <button class="quiet" id="returnLobby">Return to lobby</button>
         <button id="endOpt" aria-pressed="false">Volunteer next round<span></span></button>
         <button class="quiet" id="endExit" data-back>Leave room</button>
@@ -337,7 +349,13 @@
         <svg><use href="#close" /></svg>
       </button>
       <section id="listening" hidden>
-        <h2>Sound room</h2>
+        <div class="soundHeader">
+          <h2>Sound room</h2>
+          <div role="group" aria-label="Listen to">
+            <button id="tourScenes" aria-pressed="true">Tour</button>
+            <button id="tourScores" aria-pressed="false">Chase mixes</button>
+          </div>
+        </div>
         <div class="listenGrid">
           <div class="nowPlaying">
             <div class="eyebrow" id="tourMix">Live mix</div>
@@ -450,6 +468,7 @@
         <button data-setting="buzz">Vibration &amp; pulses<span></span></button>
         <button id="mirror" aria-pressed="false">Swap thumb controls<span></span></button>
         <button id="economy" aria-pressed="false">Reduce graphics load<span></span></button>
+        <button id="tryWarning" class="quiet" hidden><svg><use href="#mobile" /></svg>Try warning</button>
         <small id="vibrationNote"></small>
       </div>
       <div id="phoneMenu" hidden>

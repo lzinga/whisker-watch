@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { pendingInput, createRound, tick, view, reveal, idle, joinHunt, clear } from '../src/game.ts'
-import { Feedback, signals, tension, easePressure } from '../src/feedback.ts'
+import { Feedback, intervals, signals, tension, easePressure, warnings } from '../src/feedback.ts'
 import { pack, applyChanges, Link, Motion } from '../src/link.ts'
 import { Sound } from '../src/sound.ts'
 import { deflection } from '../src/touch.ts'
@@ -67,6 +67,17 @@ test('only awake online keepers trigger chase music. Attacks, hearts, bells and 
   assert.equal(tension(r).target, 0.82)
   assert.ok(easePressure(0, 1, 0.25) > 1 - easePressure(1, 0, 0.25))
 })
+test('proximity builds to three beats before pounce range and leaves a gap between groups', () => {
+  let duty = 0
+  for (let level = 1; level <= 5; level++) {
+    const pattern = warnings[level]
+    assert.equal(pattern.length, [0, 1, 3, 3, 5, 5][level])
+    assert.ok(pattern.reduce((a, b) => a + b, 0) < intervals[level])
+    const on = pattern.reduce((total, ms, i) => total + (i % 2 ? 0 : ms), 0)
+    assert.ok(on / intervals[level] > duty)
+    duty = on / intervals[level]
+  }
+})
 test('phone pulses work without audio, prioritize thunder, and stop with stale data or settings', () => {
   Object.defineProperty(globalThis, 'localStorage', {
     value: { getItem: () => null, setItem() {} },
@@ -86,15 +97,23 @@ test('phone pulses work without audio, prioritize thunder, and stop with stale d
   sound.feedback.play('storm', 1250)
   sound.feedback.play('pounce', 1260)
   sound.update(state, 1, 1450, 25)
-  assert.deepEqual(calls, [18, 72, signals.storm])
+  assert.deepEqual(calls, [warnings[1], warnings[5], signals.storm])
   sound.update(state, 1, 1600, 22)
-  assert.equal(calls.at(-1), 72)
+  assert.equal(calls.at(-1), warnings[5])
   sound.update(state, 1, 1700, 651)
   assert.equal(calls.at(-1), 0)
   assert.equal(sound.feedback.edge, 0)
   sound.toggle('buzz')
   sound.update(state, 1, 2000, 22)
+  sound.feedback.preview()
   assert.equal(calls.length, 5)
+  sound.toggle('buzz')
+  sound.feedback.preview()
+  assert.equal(calls.at(-1), warnings[4])
+  sound.feedback.play('storm', 2100)
+  sound.feedback.play('scare', 2110)
+  sound.feedback.play('low', 2120)
+  assert.equal(calls.at(-1), signals.scare)
   delete navigator.vibrate
   const visual = new Feedback()
   visual.update(4, 3120, true)

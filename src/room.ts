@@ -12,6 +12,8 @@ import {
   view,
 } from './game.ts'
 import type { Input, Player, Round, SoundEvent } from './game.ts'
+import { Greetings } from './greetings.ts'
+import { RoundReplay } from './replay.ts'
 
 import type { Venue } from './layout.ts'
 import { Link, Motion, pack, applyChanges, type Receipt } from './link.ts'
@@ -76,6 +78,8 @@ export class Room {
   clients = new Map<number, { connection: DataConnection; token: string; last: number; net: Link }>()
   net = new Link()
   motion = new Motion()
+  readonly replay = new RoundReplay()
+  private greetings = new Greetings()
   private play = 0
   inputs = new Map<number, Input>()
   changed: () => void
@@ -372,6 +376,9 @@ export class Room {
     // A disconnected lobby seat cannot reappear halfway through a new hunt.
     for (const p of this.state.players) if (!p.online) this.drop(p.id, true)
     this.state.round = createRound(this.state.players, Math.random, this.state.venue)
+    this.greetings = new Greetings()
+    this.replay.clear()
+    this.replay.record(this.state.round)
     this.state.serial++
     this.state.delay = 3.6
     this.state.stage = 'draw'
@@ -382,6 +389,7 @@ export class Room {
   lobby() {
     if (!this.host) return
     this.state.stage = 'lobby'
+    this.replay.clear()
     this.state.reason = ''
     delete this.state.round
     this.sync()
@@ -426,6 +434,11 @@ export class Room {
     this.lastSync = now
     consumed(input)
   }
+  private emit = (e: SoundEvent) => {
+    this.effect(e)
+    for (const [id, c] of this.clients)
+      if (!e.only || e.only.includes(id)) send(c.connection, { type: 'fx', event: e })
+  }
   update(now: number, dt: number, input: Input) {
     if (this.closed || this.stopped) return
     if (!this.host) {
@@ -463,21 +476,20 @@ export class Room {
       this.resume()
       this.sync()
     }
-    if (state.stage === 'hunt') {
+    if (state.stage === 'hunt' && state.round) {
       while (dt > 0) {
         const slice = Math.min(dt, 1 / 60)
-        tick(state.round!, this.inputs, slice, (e) => {
-          this.effect(e)
-          for (const [id, c] of this.clients)
-            if (!e.only || e.only.includes(id)) send(c.connection, { type: 'fx', event: e })
-        })
+        tick(state.round, this.inputs, slice, this.emit)
         for (const [id, cmd] of this.inputs) {
           this.clients.get(id)!.net.stepped(slice * 1000)
           consumed(cmd)
         }
         dt -= slice
       }
-      if (state.round?.result) {
+      const pair = this.greetings.update(state.round)
+      if (pair) this.emit({ kind: 'greet', only: pair })
+      this.replay.record(state.round)
+      if (state.round.result) {
         state.stage = 'end'
         this.sync()
       }

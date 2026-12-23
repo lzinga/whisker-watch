@@ -22,6 +22,11 @@ export class Expression {
   twitch = 0
   surprise = 0
   puff = 0
+  nod = 0
+  private hello?: { other: number; age: number }
+  greet(other: number, reply: boolean) {
+    this.hello = { other, age: reply ? -0.26 : 0 }
+  }
   private active = false
   private elapsed = 1
   private alarm = false
@@ -33,6 +38,8 @@ export class Expression {
     this.alarm = true
   }
   reset() {
+    this.hello = undefined
+    this.nod = 0
     this.active = this.alarm = this.grabbed = false
     this.elapsed = 1
     this.leap = this.squash = 0
@@ -87,6 +94,32 @@ export class Expression {
     }
     for (const p of movers) notice(p, 3.8, 0.72)
 
+    // Meet the other cat's eyes, dip the head and return a slow blink.
+    // A warning, focused beam or grab immediately takes priority.
+    this.nod = 0
+    let friendlyBlink = 0
+    if (this.hello) {
+      this.hello.age += dt
+      const { other, age } = this.hello
+      const friend = r.keepers.find((p) => p.id === other)
+      if (
+        !friend?.online ||
+        friend.down ||
+        friend.caught ||
+        k.caught ||
+        k.focus ||
+        tension >= 0.4 ||
+        shock > 0.25 ||
+        age >= 0.86
+      )
+        this.hello = undefined
+      else if (age >= 0) {
+        notice(friend, 4, 1.4 * pulse(age, 0.86))
+        this.nod = Math.sin(Math.PI * clamp(age / 0.68)) ** 2
+        friendlyBlink = pulse(Math.abs(age - 0.36), 0.19) * 0.88
+      }
+    }
+
     // Let the pupils dart first and the head follow. A cat looking down a
     // focused lantern is less easily distracted. Only the head turns.
     const search = Math.sin(clock * 2.11) * Math.max(0, Math.sin(clock * 1.47)) ** 4
@@ -118,8 +151,8 @@ export class Expression {
     const cycle = 4.3 + 0.55 * Math.sin(phase)
     const blink = pulse(Math.abs((clock % cycle) - 2), 0.116)
     const squint = r.flash > 0 ? pulse(0.82 - r.flash, 0.17) : 0
-    this.blink = Math.max(squint, blink * (1 - 0.84 * Math.max(this.surprise, this.fear)))
+    this.blink = Math.max(friendlyBlink, squint, blink * (1 - 0.84 * Math.max(this.surprise, this.fear)))
     const flick = Math.max(0, Math.sin(clock * 1.87)) ** 26 * Math.sin(clock * 2.8)
-    this.twitch = 0.55 * this.gaze + 0.43 * flick
+    this.twitch = 0.55 * this.gaze + 0.43 * flick + 0.45 * Math.sin(this.nod * Math.PI)
   }
 }
