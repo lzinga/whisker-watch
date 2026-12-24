@@ -1,3 +1,5 @@
+import { chartLight } from './bay.ts'
+import { pad, tower } from './beacon.ts'
 import cats from './cats.json' with { type: 'json' }
 import { alertBadge, goldPickup } from './lantern.ts'
 import { TvLabels, locatePulse, ringColor } from './tracking.ts'
@@ -139,6 +141,13 @@ export class TvMap {
     c.strokeStyle = r.dark ? '#34384e' : board.ground ? '#5bafa9' : '#84648a'
     c.lineWidth = 0.08
     c.stroke(floor)
+    if (r.variant === 'bay') {
+      chartLight(c, r)
+      disc(tower.x, tower.y, 1.35, '#ba6847')
+      disc(tower.x, tower.y, 0.79, gold)
+      disc(pad.x, pad.y, 1, r.beacon ? '#79614c' : '#ffbe3f')
+      label(pad.x, pad.y, r.beacon ? Math.ceil(r.beacon) + 's' : 'Light', '#171628')
+    }
     if (!r.dark)
       for (const [x, y] of hall.lamps) {
         disc(x, y, 0.32, '#ffbb4b26')

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 150">
+<defs>
+<linearGradient id="night" x2="0" y2="1"><stop stop-color="#171f55"/><stop offset="1" stop-color="#407991"/></linearGradient>
+<linearGradient id="glow"><stop stop-color="#ffdc83" stop-opacity="0"/><stop offset="1" stop-color="#ffe9a6"/></linearGradient>
+</defs>
+<path fill="url(#night)" d="M0 0H360V150H0Z"/>
+<circle fill="#ffecc1" cx="102" cy="41" r="23"/>
+<path fill="#11284a" d="M0 89L74 66L96 84L165 62L237 92L360 51V150H0Z"/>
+<path fill="#2e7492" d="M0 94H360V150H0Z"/>
+<path fill="#78cfd3" d="M56 98h92l-60 3zm16 8h56l-28 3zm190 22h53l-27 4z"/>
+<path fill="#141931" d="M130 130l73-30 83-6 34 6 40 19v31H130Z"/>
+<path fill="#eee1bf" d="M230 110l10-65h29l11 65Z"/>
+<path fill="#de5e53" d="M234 85l3-20h35l3 20zm-1-54 21-18 22 18z"/>
+<path fill="url(#glow)" d="M0 110V0l246 34v10z"/>
+<path stroke="#301939" stroke-width="5" d="M230 48h49m-43-17h36"/>
+<path fill="#ffe090" d="M241 33h27v12h-27zm10 56h7v11h-7z"/>
+</svg>

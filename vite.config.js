@@ -13,5 +13,7 @@ export default defineConfig({
   base: './',
   server: { port: 3714 },
   build: { target: 'es2022' },
-  define: { __PACKS__: JSON.stringify({ gallery: pack('gallery'), waves: pack('waves') }) },
+  define: {
+    __PACKS__: JSON.stringify({ gallery: pack('gallery'), waves: pack('waves'), bay: pack('bay') }),
+  },
 })

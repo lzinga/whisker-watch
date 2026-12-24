@@ -4,7 +4,7 @@
 
 > Yes, I made Whisker Watch entirely with AI. I used these tools to make a game quickly and cheaply in time for Christmas. I just wanted to get the whole family together around the TV and have fun playing as our own cats.
 
-A living-room ghost hunt for 2–8 players. The computer connected to the TV runs the match. Every player needs a separate phone. This build includes a museum with two floor plans, a nighttime Wild Waves map, thirteen playable cats and one ghost. Multiplayer uses phones. **Practice** also works on a single computer or phone without a room.
+A living-room ghost hunt for 2–8 players. The computer connected to the TV runs the match. Every player needs a separate phone. This build includes a museum with two floor plans, Wild Waves at night, Lantern Bay, thirteen playable cats and one ghost. Multiplayer uses phones. **Practice** also works on a single computer or phone without a room.
 
 If **Host on TV** reports a download problem, choose **Try again** or **Load latest version**. If the TV still can’t start 3D, choose **Host with 2D map**. The TV shows a live overhead map with cat badges and lantern beams. Keeper School and the draw use cards. To try 3D on the TV again, close the room and host a new one.
 
@@ -22,7 +22,7 @@ Turn on **Follow** (G) to practice a chase. The ring around your cat marks the g
 2. Open the printed Wi-Fi address on the computer. Use the address with your LAN IP so the QR code is reachable from phones. Keep the server window and the TV tab open.
 3. Have each player scan the QR code and tap **Join lobby**. A player can also open the same address, tap **Join on Phone** and enter the six-character code. Hold the phone sideways from the first menu. If the browser stays upright, the game turns its own screen and controls automatically.
 4. Tap a free cat. The row above the portraits shows everyone's picks. Tap **Meow**, **Boo** or **Ding** to play a sound on the TV. Each phone gets a turn every 2.2 seconds. Use **Volunteer as ghost** to enter the draw. The game picks randomly from the volunteers, or from everyone if nobody volunteers. Choices carry over between rounds.
-5. Choose **Museum** or **Wild Waves** on the TV. Start from the TV or first connected phone. The first round opens with six short lessons on the TV. Watch the cats walk, aim and catch the ghost, see how the ghost escapes and pounces, then learn to wake a friend and refill a lantern. With two players, the lesson shows the cat waking up automatically. The TV or first phone can select **Skip introduction** at any time. The cats run onto the stage for the ghost draw. The round clock starts after the reveal.
+5. Choose **Museum**, **Wild Waves** or **Lantern Bay** on the TV. Start from the TV or first connected phone. The first round opens with six short lessons on the TV. Watch the cats walk, aim and catch the ghost, see how the ghost escapes and pounces, then learn to wake a friend and refill a lantern. With two players, the lesson shows the cat waking up automatically. The TV or first phone can select **Skip introduction** at any time. The cats run onto the stage for the ghost draw. The round clock starts after the reveal.
 6. Watch the whole map on the TV. Press **P** to pause or resume. **Play again** starts a fresh draw. Change your volunteer choice on the results screen or return to the lobby to change cats.
 
 The local server shares the built site and PeerJS signaling on port 3714. Use it on a trusted network where devices can reach each other. If phones cannot open the page, check the Wi-Fi address, guest network isolation and private-network firewall access. Stop the server with Ctrl+C. Refreshing the TV closes the room.
@@ -77,13 +77,21 @@ At the end of a hunt, the TV replays the last few seconds with the ghost visible
 
 Each keeper's face follows the same five warning levels as the phone. As the warning grows, pupils widen, ears flatten and whiskers pull back. Cats glance toward a nearby meow, a rattling display, a slamming gate or a passing ride. Thunder makes them blink. The direction of a hidden ghost never guides their gaze. Focusing the lantern reduces distractions, and the head turn leaves the beam on target. Reduced motion keeps the expression steady at each warning level.
 
-The museum casts moonlight through the window panes and lights the display cases. Wild Waves has moving reflections, mist, ride lights and fireflies. Both maps project shadows from the modeled scenery. The game drops optional atmospheric effects on slow devices. If frames keep stalling, it reduces the resolution of the 3D scene separately from the controls and names.
+The museum casts moonlight through the window panes and lights the display cases. Wild Waves has moving reflections, mist, ride lights and fireflies. All maps project shadows from the modeled scenery. The game drops optional atmospheric effects on slow devices. If frames keep stalling, it reduces the resolution of the 3D scene separately from the controls and names.
 
 The TV runs the hunt and decides collisions, reveals, grabs and damage. Each phone keeps a short history of its own inputs. TV updates acknowledge the command and time already simulated for that phone. The ghost’s phone replays up to 200 ms of movement against the same walls and gates and smooths small corrections. When snapshots stop for 350 ms, it falls back to the last confirmed positions.
 
 The TV times updates separately for each phone. To smooth uneven Wi-Fi delivery, the ghost’s phone draws other players between confirmed positions using the TV’s round clock. The buffer adjusts between 38 and 108 ms. It never delays your own controls or keeps a hidden ghost on screen. Holding a stick steady sends fewer updates. The phone sends starts, releases and button presses directly from touch events. The TV processes new inputs before drawing the next frame.
 
 Settings allow swapping the thumb controls, turning off warnings, and reducing the graphics load. The game also scales down graphics automatically when rendering falls behind. Step on a brass shuttle to ride it in Practice or a hunt. The ghost floats freely over the shuttles.
+
+### Lantern Bay
+
+In **Practice**, choose **Lantern Bay** and move right onto the brass sun below the tower. Open **Map** to see the full sweep. During a hunt, any awake, free cat can step on the sun. The beam makes one turn in 14 seconds, then the switch takes 18 seconds to recharge. It reveals the ghost, interrupts grabs and prevents pounces. Only a cat’s lantern drains health. The ghost can duck into the cottage, use Blackout, or wait for the beam to pass.
+
+With three or more players on this map, the ghost takes a little longer to drain and steals a bell 10% faster. Duels keep their usual timing.
+
+The rope bridge connects the western cliffs to the keeper’s cottage. Both ends of the pier lead back to land. Try shutting a side gate while the cats search the cottage. They can still escape through the front and back doors.
 
 ### Wild Waves at night
 
@@ -125,7 +133,9 @@ Choose **Sound room → Chase mixes** for six 12-second scenes. Tap a title to j
 | 0:48 | Moonlit Pier | A swaying 72 BPM melody over water and crickets at Wild Waves |
 | 1:00 | Tiptoe Hall · Tiptoe Through the Hall | The ghost approaches, gets caught in the light and escapes |
 
-The first hunt and every other hunt after it use the new score. Practice uses it too. Each map starts with its own quiet tune played live in Web Audio. Four passages from *Tiptoe Through the Hall* take over as the ghost approaches, gets lit or grabs a cat, slips away, or reaches the last stand or final 30 seconds. The original three songs and their arrangements play on alternating hunts.
+Choose **Sound room → Lantern Bay** for a 36-second tour of *The Bell at Lantern Bay*. The island has its own music every round. The game follows the same 80 BPM pulse through five passages of a 96-second recording. The strings grow restless as the ghost approaches. A lantern hit or a grab starts the chase, an escape brings a quieter answer and the last 12 seconds bring in the full band. When a cat lights the tower, the TV sounds one low foghorn. It follows the **Effects** switch and plays even with music off. A separate bell in the music moves across the stereo field with the beam for 14 seconds. Blackout silences the bell until the beam returns.
+
+In the museum and at Wild Waves, the first hunt and every other hunt after it use *Tiptoe Through the Hall*. Practice uses it too. Each map starts with its own quiet tune played live in Web Audio. Four passages from *Tiptoe Through the Hall* take over as the ghost approaches, gets lit or grabs a cat, slips away, or reaches the last stand or final 30 seconds. The original three songs and their arrangements play on alternating hunts.
 
 Listen for the whistle and bells speeding up as the ghost approaches. They slow back down after an escape. During a chase, the music changes on a bar line and keeps its place in the tune. You hear a lantern hit right away, even when the next bar is a couple of beats away.
 
@@ -141,11 +151,11 @@ A keeper hears two falling notes on their phone when danger is close. Phone warn
 
 - `npm ci` installs the locked dependencies.
 - `npm test` runs the rules, map, asset and session checks in Node.js.
-- `npm run playtest -- 8 8` runs eight rotations of eight players, or 128 offline matches across both maps. Each player takes a turn as ghost on each map. For five-player groups, use `npm run playtest -- 24 5 2` and `npm run playtest -- 24 5 3` to compare two beginners with three. Beginners react more slowly, aim less accurately and use abilities less often. All keepers use TV sightings. The groups vary how far experienced keepers travel to rescue a friend. Results compare simulated strategies, without testing real devices or predicting family win rates.
+- `npm run playtest -- 8 8` runs eight rotations of eight players, or 192 offline matches across three maps. Each player takes a turn as ghost on each map. For five-player groups, use `npm run playtest -- 24 5 2` and `npm run playtest -- 24 5 3` to compare two beginners with three. Beginners react more slowly, aim less accurately and use abilities less often. All keepers use TV sightings. The groups vary how far experienced keepers travel to rescue a friend. Results compare simulated strategies, without testing real devices or predicting family win rates.
 - `npm run build` type-checks TypeScript and creates the static site in `dist/`. Run this again after source edits before using the launcher.
 - `npm start` serves the last build, building it first if missing. It uses the local PeerJS server.
 - `npm run dev` uses Vite with live reload and PeerJS Cloud.
-- `npm run test:host` checks TV startup after incomplete downloads, a missing model and an outdated script. It also plays both maps with two phones and WebGL blocked on the TV. Run the build first.
+- `npm run test:host` checks TV startup after incomplete downloads, a missing model and an outdated script. It also plays all three maps with two phones and WebGL blocked on the TV. Run the build first.
 - `npm run test:phones` tests the production build with a TV and two phone-sized Edge contexts, local signaling and real WebRTC. Run the build first. The script uses installed Microsoft Edge by default. Set BROWSER_CHANNEL to another installed Playwright Chromium channel if needed. Screenshots go in `.test/`.
 
 - `npm run test:latency` runs a TV and seven PeerJS players in one Edge browser on local port 3722. It adds 50–70 ms of delay each way and checks movement prediction, Focus, hidden ghost positions and pause behavior.
@@ -163,6 +173,8 @@ A keeper hears two falling notes on their phone when danger is close. Phone warn
 ## Art and audio
 
 The playable world uses Babylon.js meshes. The title illustration is limited to menus. [make.py](models/make.py) generates the editable Blender scene `models/gallery.blend` and exports [gallery.mesh](public/gallery.mesh) with per-part indexed triangles, millimetre positions, normals and colors. Edit the generator before rebuilding, since the build regenerates the entire Blender scene. Use Blender 4.5's Python or an isolated Python 3.11 with `bpy==4.5.4` and `numpy<2`. Run `python models/make.py`, then `npm run build`. Normal builds and Pages deployments use the committed mesh directly.
+
+Run `python models/bay.py` to regenerate the Lantern Bay Blender scene, [island models](public/bay.mesh) and [map data](src/bay.json). The renderer and simulation share the same shore, obstacles and lighthouse coordinates. Run `npm run playtest -- 6 5 2 bay` to simulate six rotations of five players including two beginners.
 
 [waves.py](models/waves.py) generates the editable park scene `models/waves.blend`. The park generator also uses Shapely 2.1.2 in the Blender Python environment for path offsets and triangulation. Install it with `python -m pip install shapely==2.1.2`, then run `python models/waves.py` and rebuild. This regenerates the scene, [park meshes](public/waves.mesh), [train path](src/coaster.json) and [walking boundaries](src/landscape.json). Change the shoreline, gardens and trails in [landscape.py](models/landscape.py). The browser uses those same exported outlines for steps, sliding, flashlight rays, proximity cues, the radar and the three shuttle routes. Shapely is only needed to regenerate the models. The generator writes both rails and the banked train frames from the same curve. [park.ts](src/park.ts) moves the train, gondolas, carousel and pool floats. [lighting.ts](src/lighting.ts) animates the water and lighting. The Blender files show the models at rest. The game runs the animations.
 

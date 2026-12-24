@@ -4,6 +4,7 @@ import {
   distance,
   fearAt,
   beamStrength,
+  release,
   type Point,
   tryPounce,
   grasp,
@@ -21,6 +22,7 @@ import {
   type SoundEvent,
 } from './game.ts'
 import { layouts, type Variant } from './layout.ts'
+import { stepBeacon, beaconStrength } from './beacon.ts'
 import type { State } from './room.ts'
 
 // The renderer and mixer use a round, but free play never starts a room,
@@ -45,7 +47,7 @@ export class Practice {
   }
   constructor(cat: number, variant: Variant) {
     const players = [{ id: 0, cat, online: true, volunteer: false }]
-    const venue = variant === 'waves' ? 'waves' : 'museum'
+    const venue = variant === 'waves' || variant === 'bay' ? variant : 'museum'
     const round = createRound(
       [...players, { id: 1, cat: -1, online: true, volunteer: true }],
       () => 0,
@@ -146,7 +148,7 @@ export class Practice {
     g.y += step * Math.sin(g.a)
     if (target !== k && step >= d) this.corners.shift()
     k.fear = Math.max(k.fear, fearAt(this.gap))
-    r.opacity = beamStrength(k, g, board)
+    r.opacity = Math.max(beamStrength(k, g, board), beaconStrength(r))
     const lit = r.opacity > 0
     if (lit && !r.lit) emit({ kind: 'beam' })
     r.lit = lit
@@ -177,7 +179,8 @@ export class Practice {
       const reach = Math.min(POUNCE - 1e-6, ray(k, angle, POUNCE + 0.25, board) - 0.25)
       if (reach <= best) continue
       const point = { x: k.x + reach * Math.cos(angle), y: k.y + reach * Math.sin(angle) }
-      if (sees(k, point, board) || !clear(point.x, point.y, 0.2, board)) continue
+      if (beaconStrength(r, point) || sees(k, point, board) || !clear(point.x, point.y, 0.2, board))
+        continue
       best = reach
       Object.assign(g, point)
       if (best >= POUNCE - 1e-6) break
@@ -203,6 +206,17 @@ export class Practice {
     this.previous = now
     const r = this.state.round
     r.time -= dt
+    const startedBusy = this.busy
+    if (startedBusy) stepBeacon(r, dt, emit)
+    if (this.cat.caught && beaconStrength(r)) {
+      release(r)
+      emit({ kind: 'save' })
+      r.pounce = 0
+      if (!this.following) {
+        Object.assign(r.ghost, { online: false, x: -100, y: -100 })
+        r.opacity = 0
+      }
+    }
     this.scareTime = Math.max(0, this.scareTime - elapsed)
     const k = this.cat
     if (this.busy) input.lamp = false
@@ -251,6 +265,7 @@ export class Practice {
       drainLamp(k, elapsed, emit)
       refill(r, k, elapsed, emit)
     }
+    if (!startedBusy) stepBeacon(r, frameTime, emit)
     if (this.following) this.follow(frameTime, emit)
   }
 }

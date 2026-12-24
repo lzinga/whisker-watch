@@ -1,5 +1,6 @@
 import { createRound, REVIVE, type Round } from './game.ts'
 import { mixes } from './score.ts'
+import { cycle, sweep } from './beacon.ts'
 import type { State } from './room.ts'
 import type { Sound } from './sound.ts'
 
@@ -51,6 +52,22 @@ const chases = [
     'ghost',
   ],
 ]
+const bay = [
+  [
+    'Lantern Bay',
+    'A little accordion and plucked strings rock gently as the cats search the pier.',
+    'waves',
+  ],
+  [
+    'Light the tower',
+    'A cat steps on the brass sun. The foghorn sounds once and bells follow the beam.',
+    'bolt',
+  ],
+  ['In the fog', 'The ghost creeps closer. Listen for the strings tiptoeing under the bell.', 'ghost'],
+  ['Caught in the light', 'A lantern finds the ghost. The same tune takes off at a scamper.', 'bolt'],
+  ['Slipping away', 'The ghost ducks into the cottage and the harbor goes quiet again.', 'moon'],
+  ['Race to sunrise', 'The last seconds of the hunt bring the whole band together.', 'ears'],
+]
 const get = (id: string) => document.getElementById(id)!
 const seats = [0, 1].map((id) => ({ id, cat: id, online: true, volunteer: id === 0 }))
 const clock = (s: number) =>
@@ -77,12 +94,14 @@ export class Tour {
     get('tourPlay').onclick = () => (this.playing ? this.stop() : this.play(0, this.scenes))
     get('tourScenes').onclick = () => this.play()
     get('tourScores').onclick = () => this.play(0, chases)
+    get('tourBay').onclick = () => this.play(0, bay)
   }
   private playlist(scenes: string[][]) {
     this.scenes = scenes
     this.seconds = scenes === chases ? 12 : 6
     get('tourScenes').setAttribute('aria-pressed', String(scenes === chapters))
     get('tourScores').setAttribute('aria-pressed', String(scenes === chases))
+    get('tourBay').setAttribute('aria-pressed', String(scenes === bay))
     get('chapters').replaceChildren()
     this.buttons = scenes.map(([title, , icon], i) => {
       const b = document.createElement('button')
@@ -103,7 +122,7 @@ export class Tour {
     if (this.playing) this.stop()
     if (!this.buttons.length || scenes !== this.scenes) this.playlist(scenes)
     const sound = this.sound
-    sound.unlock(true, scenes === chases ? (i < mixes.length ? i : 0) : i > 0 ? 1 : 0)
+    sound.unlock(true, scenes === chases ? (i < mixes.length ? i : 0) : i > 0 ? 1 : 0, scenes === bay)
     const ac = sound.context
     if (!ac || (!sound.settings.music && !sound.settings.effects)) {
       get('tourTitle').textContent = 'Sound is off'
@@ -134,7 +153,8 @@ export class Tour {
     if (this.meter) this.sound.out?.disconnect(this.meter)
     this.meter = undefined
     this.sound.stop()
-    get('tourPlay').textContent = this.scenes === chases ? 'Play mixes' : 'Play tour'
+    get('tourPlay').textContent =
+      this.scenes === bay ? 'Play Lantern Bay' : this.scenes === chases ? 'Play mixes' : 'Play tour'
     get('tourMix').textContent = 'Sound room'
     this.buttons.forEach((b) => b.removeAttribute('aria-current'))
     this.paintMeter()
@@ -173,7 +193,9 @@ export class Tour {
       return
     }
     if (i !== this.current) {
-      this.state.venue = i === 0 || (scenes === chases && i !== 1 && i !== 4) ? 'museum' : 'waves'
+      if (scenes === bay && i === 1) sound.cue({ kind: 'beacon' })
+      this.state.venue =
+        scenes === bay ? 'bay' : i === 0 || (scenes === chases && i !== 1 && i !== 4) ? 'museum' : 'waves'
       if (scenes === chases) {
         sound.venue = this.state.venue
         if (i < mixes.length && sound.track !== i) sound.play(i)
@@ -187,7 +209,16 @@ export class Tour {
     }
     const r = this.state.round!
     const at = (sec: number) => s >= sec && s - dt < sec
-    if (scenes === chases) this.chase(r, i, s, at)
+    if (scenes === bay) {
+      const cat = r.keepers[0]
+      const sinceSwitch = elapsed - seconds
+      r.beacon = sinceSwitch >= 0 && sinceSwitch < sweep ? cycle - sinceSwitch : 0
+      r.ghost.x = cat.x + (i === 2 ? 3.2 : 10)
+      r.ghost.y = cat.y
+      r.lit = i === 3 && s < 0.65
+      if (i === 3 && at(0)) sound.cue({ kind: 'beam' })
+      if (i === 5) r.time = 11 - s
+    } else if (scenes === chases) this.chase(r, i, s, at)
     else this.scene(r, i, s, at)
     sound.mix(this.state, dt, performance.now(), scenes === chases && i >= mixes.length)
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.paintMeter()

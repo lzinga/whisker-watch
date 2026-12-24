@@ -1,7 +1,7 @@
 // Both play and rendering consume the curves exported by models/landscape.py.
 import source from './landscape.json' with { type: 'json' }
 
-function compile(points: number[][]) {
+export function compile(points: number[][]) {
   const xs = points.map((p) => p[0]),
     ys = points.map((p) => p[1])
   const edges = points.map(([x, y], i) => {

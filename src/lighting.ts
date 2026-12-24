@@ -1,3 +1,4 @@
+import { tower, cottage, reach, arc } from './beacon.ts'
 import { castShadows } from './shadows.ts'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { groundPath } from './contours.ts'
@@ -24,22 +25,24 @@ function lampsFor(hall: Layout) {
       y: hall.ground ? y : y === 1 ? 0.14 : y === hall.height - 1 ? hall.height - 0.14 : y,
       z: 1.49,
     })),
-    ...(hall === layouts.waves
-      ? [
-          [8.6, 9.2, 5.61],
-          [11.4, 10.25, 0.92],
-          [10.5, 22.55, 3.28],
-          [24, 15, 3.64],
-          [7.25, 16.04, 1.53],
-          [40.65, 16.09, 1.53],
-          [24, 28.52, 1.45],
-          [37.2, 19.94, 5.41],
-          [32, 9, 0.82],
-          [40, 9, 0.82],
-        ].map(([x, y, z]) => ({ x, y, z }))
-      : hall.walls
-          .slice(0, 4)
-          .flatMap(([x, y]) => [-1, 1].map((s) => ({ x: x + s * 2.52, y: y + 1.07, z: 1.08 })))),
+    ...(hall === layouts.bay
+      ? []
+      : hall === layouts.waves
+        ? [
+            [8.6, 9.2, 5.61],
+            [11.4, 10.25, 0.92],
+            [10.5, 22.55, 3.28],
+            [24, 15, 3.64],
+            [7.25, 16.04, 1.53],
+            [40.65, 16.09, 1.53],
+            [24, 28.52, 1.45],
+            [37.2, 19.94, 5.41],
+            [32, 9, 0.82],
+            [40, 9, 0.82],
+          ].map(([x, y, z]) => ({ x, y, z }))
+        : hall.walls
+            .slice(0, 4)
+            .flatMap(([x, y]) => [-1, 1].map((s) => ({ x: x + s * 2.52, y: y + 1.07, z: 1.08 })))),
   ]
 }
 function canvas(w: number, h: number) {
@@ -368,6 +371,7 @@ precision highp float;
 varying vec3 p,n;
 varying vec4 tint;
 uniform float kind,flash,time,opacity,power,park,surge,dawn;
+uniform vec4 beacon;
 uniform sampler2D light,surface;
 uniform vec2 dimensions;
 void main(){
@@ -397,6 +401,10 @@ void main(){
    float visibleArea=.17+.62*lit+power*(.245+.19*h+.17*park+.24*sky+.15*candle);
    col=raw*(ambient+lamp+blue)*shade*min(1.,visibleArea);
    col+=vec3(.24,.095,.018)*candle*candle*shade+vec3(.043,.102,.164)*sky*(.3+.7*power);
+   if(beacon.w>.5){
+     col+=power*raw*vec3(.17,.25,.25)*(.45+.55*shade);
+     col+=power*vec3(.022,.06,.074)*(.4+.6*shade);
+   }
    // Keep self-lit porcelain bulbs, window glass and bulbs on the moving
    // rides luminous against the deeper shadows, even far from the cats.
    float chase=park*(.96+.12*sin(p.x*3.+p.z*1.35+p.y*2.-time*3.1))+(1.-park);
@@ -412,10 +420,10 @@ void main(){
      float shine=texture2D(surface,uv-drift/dimensions).b;
      vec2 tile=abs(fract(q)-.5);
      float seam=smoothstep(.455,.499,max(tile.x,tile.y));
-     float polished=(1.-.62*park)*(1.-.68*seam)*shade*(1.-smoothstep(.001,.016,p.y));
+     float polished=(1.-beacon.w)*(1.-.62*park)*(1.-.68*seam)*shade*(1.-smoothstep(.001,.016,p.y));
      col+=power*polished*(vec3(.41,.185,.032)*pow(shine,4.)*(.92+.08*grain)+
        vec3(.095,.17,.215)*sky*sky);
-     col+=power*vec3(.026,.038,.068)*seam*sky*(1.-park);
+     col+=power*vec3(.026,.038,.068)*seam*sky*(1.-park-beacon.w);
      if(park>.5){
        // Rose and turquoise bulbs from the wheel and carousel spill on the midway.
        float phase=sin(2.7*q.x+q.y+time*.72);
@@ -433,7 +441,22 @@ void main(){
    col+=vec3(.012,.019,.052)*(1.-.28*shadow);
  }else if(kind>2.5){
    vec2 q=vec2(p.x,-p.z);
-   if(tint.a>.5){
+   if(beacon.w>.5){
+     // A second surface follows the rocks. Breakers travel across it in bands.
+     float swell=sin(.88*q.x+1.63*q.y-time*1.2)+.56*cos(2.6*q.y+.51*q.x+time*.51);
+     float bend=sin(q.x*1.91+time*.7+1.8*swell)+sin(6.4*q.y-time*.95);
+     float wave=sin(11.2*q.y+1.17*bend+time*1.2+.93*sin(1.61*q.x-q.y*.58))+.51*cos(q.x*6.6+q.y*13.+time+swell);
+     float foam=smoothstep(.72,1.51,wave)*(.3+.7*smoothstep(-.5,1.4,swell));
+     float edge=smoothstep(0.,6.,length(max(max(-q,q-dimensions),vec2(0.))));
+     col=vec3(.043,.19,.272)+vec3(.019,.054,.062)*(swell*.49+wave*.23)+foam*vec3(.032,.088,.108);
+     float froth=clamp(2.*tint.a-1.,0.,1.);
+     float curl=sin(q.x*5.52+q.y*4.1+1.86*bend-time)+sin(q.y*9.1+swell*2.42-time*.84);
+     float breaker=smoothstep(.43,.77,froth+.10*curl+.075*wave+.07*swell);
+     col+=vec3(.45,.69,.67)*(.38*froth+.66*breaker+foam*.095);
+     float reflection=texture2D(surface,clamp(uv+vec2(bend*.26,-1.56+.36*swell)/dimensions,vec2(0.),vec2(1.))).b;
+     col+=power*vec3(.77,.33,.072)*reflection*reflection*smoothstep(-.12,1.65,wave);
+     col=mix(col*(.43+.57*power)+flash*vec3(.2,.32,.39),vec3(.027,.055,.136),edge);
+   }else if(tint.a>.5){
      // The lake ripples more gently than the surf pool. Fade into night
      // beyond the playable island, including on wide landscape displays.
      vec2 outside=max(max(-q,q-dimensions),vec2(0.));
@@ -487,10 +510,33 @@ void main(){
    float fog=(1.-seen)*(1.-.85*clamp(flash,0.,1.))*(1.-.44*dawn);
    float height=smoothstep(.08,2.45,p.y);
    float density=fog*(.86+.14*veil-.24*height);
+   if(beacon.w>.5) {
+     // Moonlit cliffs and brass details stay legible through the mist.
+     density*=kind>2.5?.36:mix(.53,.18,max(height,tint.a));
+     if(kind<1.5){
+       vec2 room=abs(q-vec2(30.,11.625));
+       float indoor=1.-smoothstep(.0,.75,max(room.x-5.,room.y-4.625));
+       float stove=exp(-.39*dot(q-vec2(26.5,8.5),q-vec2(26.5,8.5)));
+       float flicker=.9+.09*sin(6.9*time)+.07*cos(15.6*time);
+       col+=power*(tint.rgb*vec3(.32,.188,.054)+vec3(.047,.017,.0))*indoor;
+       col+=power*vec3(.46,.17,.037)*stove*flicker;
+       col+=power*vec3(.055,.054,.022)*tint.rgb*(.6+.4*key);
+       if(p.y<-.3)col+=tint.rgb*vec3(.25,.28,.21)*(.2+.8*key);
+     }
+   }
    vec3 mist=mix(vec3(.026,.041,.106),vec3(.049,.122,.195),veil*veil);
    mist*=.43+.57*power;
    vec3 distant=col*vec3(.31,.41,.55)+mist;
    col=mix(col,distant,density);
+   if(beacon.z>.5){
+     vec2 v=q-vec2(${tower.x},${tower.y});
+     float d=length(v);
+     vec4 house=vec4(${cottage.map((x) => x.toFixed(2)).join(',')});
+     bool inside=all(greaterThanEqual(q,house.xy))&&all(lessThanEqual(q,house.zw));
+     float cone=smoothstep(${Math.cos(arc)},.996,dot(v,beacon.xy)/max(.01,d));
+     float lightLevel=cone*(1.-smoothstep(${reach - 3}.,${reach}.,d))*smoothstep(2.4,7.,d);
+     if(!inside)col+=lightLevel*(vec3(.38,.29,.092)+.23*col)*(.94+.06*clouds);
+   }
    // First light reaches the back wall and the far shore before the floor.
    float sunrise=dawn*power*(1.-smoothstep(-.1,.66,uv.y));
    col+=sunrise*(vec3(.21,.085,.035)+.28*col)*(.52+.48*veil);

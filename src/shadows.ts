@@ -1,5 +1,5 @@
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
-import type { Layout } from './layout.ts'
+import { layouts, type Layout } from './layout.ts'
 
 // Project the actual Blender silhouettes onto the paving once when a hall
 // is selected. This keeps the rails, treetops and pillars in the light map
@@ -11,9 +11,12 @@ export function castShadows(hall: Layout, models: Map<string, Mesh>, w: number, 
   const c = mask.getContext('2d')!
   c.setTransform(w / hall.width, 0, 0, h / hall.height, 0, 0)
   c.fillStyle = 'white'
-  const structures = hall.ground
-    ? ['waves', 'wildThing', 'poolDeck', 'slides', 'wheelStand', 'carousel']
-    : [hall.width === 30 ? 'gallery' : 'grand']
+  const structures =
+    hall === layouts.bay
+      ? ['bayTower', 'bayHouse', 'bayProps']
+      : hall.ground
+        ? ['waves', 'wildThing', 'poolDeck', 'slides', 'wheelStand', 'carousel']
+        : [hall.width === 30 ? 'gallery' : 'grand']
   for (const key of structures) {
     const m = models.get(key)!
     const xyz = m.getVerticesData('position')!,

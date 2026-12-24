@@ -66,6 +66,7 @@ export class RoundReplay {
       ...a,
       time,
       opacity: 1,
+      beacon: b.beacon <= a.beacon ? a.beacon + (b.beacon - a.beacon) * f : a.beacon,
       result: '',
       ghost: between(a.ghost, b.ghost, f),
       keepers: a.keepers.map((k) =>

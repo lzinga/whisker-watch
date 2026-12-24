@@ -1,8 +1,9 @@
 import type { Round } from './game.ts'
-import type { Venue } from './layout.ts'
+import type { Venue as MapVenue } from './layout.ts'
 import type { Score } from './score.ts'
 
 export const hallClips = ['hall/sneak', 'hall/chase', 'hall/drift', 'hall/finale'] as const
+type Venue = Exclude<MapVenue, 'bay'>
 type Section = (typeof hallClips)[number] | 'quiet'
 
 // The recordings are about 109 bpm. Keep a brief flash from toggling two
@@ -238,7 +239,7 @@ export class HallScore {
         this.score.hit('pluck', root + (beat ? 7 : 0), beat ? 0.11 : 0.16, at, this.band)
         if (!beat) this.score.hit('swell', root + 12, 0.067, at, this.band)
       }
-      if (beat === 2 || beat === (venue === 'waves' ? 5 : 6)) {
+      if (beat === 2 || beat === (venue !== 'museum' ? 5 : 6)) {
         this.score.hit('pluck', root + 12 + third, 0.067, at, this.band)
         this.score.hit('pluck', root + 19, 0.049, at + 0.024, this.band)
       }

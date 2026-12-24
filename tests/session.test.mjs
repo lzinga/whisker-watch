@@ -1,4 +1,5 @@
 import { yowls } from '../src/yowls.ts'
+import { bayTheme, bayBell } from '../src/bay-score.ts'
 import { terrain } from '../src/layout.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -57,9 +58,10 @@ test('eight players can complete repeated hunts with no out-of-bounds or stale s
 test('all recordings and tracks ship in the static site', () => {
   const clips = readdirSync('public/audio', { recursive: true }).filter((n) => n.endsWith('.mp3'))
   assert.equal(new Set(yowls).size, 6)
-  assert.equal(clips.length, 38 + yowls.length)
+  const bay = [bayTheme, bayBell, 'bay/foghorn']
+  assert.equal(clips.length, 38 + yowls.length + bay.length)
   const paths = new Set(clips.map((path) => path.replaceAll('\\', '/')))
-  for (const call of yowls) assert.ok(paths.has(call + '.mp3'), call)
+  for (const call of [...yowls, ...bay]) assert.ok(paths.has(call + '.mp3'), call)
   assert.ok(paths.has('silas.mp3'))
   for (const part of ['sneak', 'chase', 'drift', 'finale']) assert.ok(paths.has('hall/' + part + '.mp3'))
   assert.ok(paths.has('foley/lantern-hit.mp3'))

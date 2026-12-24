@@ -10,6 +10,7 @@ import QRCode from 'qrcode'
 import cats from './cats.json'
 import { controls, playDelta } from './touch.ts'
 import { intervals } from './feedback.ts'
+import { beaconStrength, cooldown as towerCooldown } from './beacon.ts'
 import { sizeFor, titles, attractions, floorTilt, terrain, type Variant } from './layout.ts'
 import {
   idle,
@@ -174,7 +175,7 @@ async function loadMuseum() {
       }
     } else if (err instanceof PackError) {
       failure = {
-        title: (err.pack === 'gallery' ? 'The museum' : 'Wild Waves') + ' didn’t download',
+        title: (err.pack === 'gallery' ? 'The museum' : titles[err.pack]) + ' didn’t download',
         hint: 'Check your connection and try again.',
       }
     } else if (err instanceof Error && /WebGL not supported/i.test(err.message)) {
@@ -375,9 +376,10 @@ function refresh() {
       text('roomCode', room.code)
       text('hallName', titles[sizeFor(active.length, state.venue)])
       button('museumMap').setAttribute('aria-pressed', String(state.venue === 'museum'))
+      button('bayMap').setAttribute('aria-pressed', String(state.venue === 'bay'))
       button('wavesMap').setAttribute('aria-pressed', String(state.venue === 'waves'))
       text('count', active.length + ' / 8 players')
-      el('lobby').classList.toggle('atPark', state.venue === 'waves')
+      el('lobby').classList.toggle('atPark', state.venue !== 'museum')
       text('pool', pool)
       // Preserve the other cats' animations and latency labels when one player changes.
       const roster = el('players')
@@ -426,7 +428,7 @@ function refresh() {
       const mine = players.find((p) => p.id === me)!
       text(
         'player',
-        (state.venue === 'waves' ? 'Wild Waves' : 'Room ' + room.code) + ' · Player ' + (me + 1),
+        (state.venue !== 'museum' ? titles[state.venue] : 'Room ' + room.code) + ' · Player ' + (me + 1),
       )
       // The same player numbers and colors stay visible if someone swaps cats.
       el('party').innerHTML = players
@@ -520,7 +522,11 @@ function refresh() {
         attractions.forEach((name, i) =>
           tricks[i].setAttribute(
             'aria-label',
-            r.variant === 'waves' ? 'Haunt ' + name : 'Rattle exhibit ' + (i + 1),
+            r.variant === 'bay'
+              ? 'Haunt ' + ['the lighthouse', 'the boathouse', 'the kitchen', 'the shed'][i]
+              : r.variant === 'waves'
+                ? 'Haunt ' + name
+                : 'Rattle exhibit ' + (i + 1),
           ),
         )
       for (const id of ['pounce', 'dash', 'blackout', 'tricks']) show(id, ghost)
@@ -687,11 +693,19 @@ function hunt(now: number) {
     : r.time <= 30
       ? 'Hold on until sunrise!'
       : 'Survive until sunrise or drain the ghost’s health'
+  if (host && r.variant === 'bay' && r.time > 30) {
+    if (!r.beacon) goal = 'Step on the brass sun to light the tower'
+    else if (r.beacon > towerCooldown) goal = 'The tower reveals the ghost · Aim your lanterns!'
+  }
   if (asleep.length)
     goal = (r.lastStand ? 'Last keeper · ' : '') + 'Wake ' + cats[asleep[0].cat].name + ' with your light'
   if (asleep.length === 1 && isDuel(r)) goal = 'Waking up in ' + asleep[0].wake.toFixed(1) + 's'
   if (r.dark) goal = 'Lights out!'
-  if (host && r.lit) goal = 'Hit! Keep the ghost in the light'
+  if (host && r.lit)
+    goal =
+      beaconStrength(r) && !r.keepers.some((k) => sees(k, r.ghost, terrain(r)))
+        ? 'Ghost spotted! Aim your lanterns'
+        : 'Hit! Keep the ghost in the light'
   if (host && r.drop) goal = 'Last cat! Run to the Golden Lantern'
   if (host && champion)
     goal =
@@ -715,6 +729,7 @@ function hunt(now: number) {
     else if (r.lit) goal = 'Speed boost! Steer out of the beam'
     else if (victim) goal = 'Grabbing ' + cats[victim.cat].name + ' · ' + grab + 's'
     else if (r.trick) goal = 'Tricks ready in ' + Math.ceil(r.trick) + 's'
+    else if (r.variant === 'bay') goal = 'Hide inside the cottage to dodge the tower light'
     else if (r.variant === 'waves') goal = 'Tap a ride to haunt it or a gate to slam it'
     else goal = 'Tap a display to rattle it or a gate to slam it'
     if (!ready && !victim && !r.lit && r.duration - r.time < 6)
@@ -808,6 +823,17 @@ function frame(now: number) {
     if (practice && museum && mode === 'hud' && !dialog.open && !document.hidden) {
       practice.step(now, input, practiceCue)
       const { cat, state, unlimited } = practice
+      if (state.venue === 'bay') {
+        const lit = state.round.beacon > towerCooldown
+        text(
+          'mission',
+          lit
+            ? 'Watch the sweep · Aim your lantern at the ghost'
+            : state.round.beacon
+              ? 'The cottage shields the ghost from the tower'
+              : 'Step on the brass sun to start the lighthouse',
+        )
+      }
       const busy = practice.busy
       show('practicePower', !busy)
       show('practiceTrail', practice.following)
@@ -1009,13 +1035,16 @@ button('practice').onclick = async () => {
   button('lamp').disabled = false
   touch.light(false, false)
   text('mapText', 'Map')
+  practiceHint()
+  wake()
+}
+function practiceHint() {
   text(
     'mission',
     matchMedia('(pointer: fine)').matches
       ? 'WASD / arrows to move · Mouse to aim · Space to focus · F for light'
       : 'Practice · Move and aim with your thumbs',
   )
-  wake()
 }
 practiceCat.onchange = () => {
   practiceCat.blur()
@@ -1023,7 +1052,10 @@ practiceCat.onchange = () => {
 }
 practiceMap.onchange = () => {
   practiceMap.blur()
-  if (practice) newPractice()
+  if (practice) {
+    newPractice()
+    practiceHint()
+  }
 }
 button('practiceZoom').onclick = () => {
   if (!practice) return
@@ -1131,6 +1163,7 @@ button('link').onclick = async () => {
   setTimeout(() => text('link', 'Copy invite link'), 2000)
 }
 button('museumMap').onclick = () => room?.chooseVenue('museum')
+button('bayMap').onclick = () => room?.chooseVenue('bay')
 button('wavesMap').onclick = () => room?.chooseVenue('waves')
 button('start').onclick = () => room?.start()
 button('phoneStart').onclick = () => room?.do({ type: 'start' })

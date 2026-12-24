@@ -1505,6 +1505,13 @@ dialog:has(#listening:not([hidden])) {
   border-radius: 2em;
   border: 1px solid #ffffff24;
 }
+#listening:has(#tourBay[aria-pressed='true']) .nowPlaying {
+  background: linear-gradient(160deg, #071731f2, #0b2440b0), url('./bay.svg') center / cover;
+}
+@media(max-width: 610px){
+  .soundHeader {flex-wrap:wrap;gap:.55em;margin-right:0}
+  .soundHeader button {padding-inline:.68em}
+}
 .soundHeader button {
   background: transparent;
   color: #f4e5c6;

@@ -1,3 +1,4 @@
+import { cycle, beaconStrength } from './beacon.ts'
 import { layouts, terrain } from './layout.ts'
 import {
   advanceDash,
@@ -29,6 +30,7 @@ const roundFields = [
   'victim',
   'grab',
   'dark',
+  'beacon',
   'effect',
   'effectTime',
   'trick',
@@ -112,6 +114,7 @@ export function applyChanges(r: Round, changes: number[]) {
         if (value % 1000 || value < -1000 || value >= limit * 1000) return false
       } else if (
         value < 0 ||
+        (key === 'beacon' && value > q(cycle)) ||
         (key === 'dashLeft' && value > q(DASH_RANGE)) ||
         (key === 'hp' && value > q(100)) ||
         (key === 'bells' && (value % 1000 || value > q(r.goal)))
@@ -468,7 +471,8 @@ export class Motion {
       // prediction can only reduce the visibility granted by the TV.
       prediction.opacity = Math.min(r.opacity ?? 1, reveal(prediction, id))
       const self = prediction.keepers.find((k) => k.id === id)
-      prediction.lit = !!self && r.lit && sees(self, prediction.ghost, board)
+      prediction.lit =
+        !!self && r.lit && (sees(self, prediction.ghost, board) || beaconStrength(prediction) > 0)
     }
     return prediction
   }

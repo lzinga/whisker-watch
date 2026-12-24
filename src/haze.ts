@@ -1,6 +1,6 @@
 import { glow } from './lighting.ts'
 import type { NightPark } from './park.ts'
-import type { Layout } from './layout.ts'
+import { layouts, type Layout } from './layout.ts'
 import type { Point } from './game.ts'
 
 // Atmospheric detail lives in world coordinates, projected by the same camera
@@ -16,6 +16,7 @@ export function atmospherePass(
   power: number,
   economy: boolean,
 ) {
+  if (hall === layouts.bay) return
   const { width: w, height: h } = c.canvas
   const halo = (x: number, y: number, z: number, r: number, color: string) => {
     const u = px({ x, y }),

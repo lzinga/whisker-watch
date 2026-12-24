@@ -1,6 +1,7 @@
-// Run with npm run playtest -- [rotations] [players] [beginners]. Offline only.
+// Run with npm run playtest -- [rotations] [players] [beginners] [museum|waves|bay]. Offline only.
 // A rotation gives each seat one turn as ghost on each map. Everyone uses
 // TV sightings. Rotate how far experienced keepers will travel to help.
+import { beaconStrength, pad } from '../src/beacon.ts'
 import assert from 'node:assert/strict'
 import {
   clear,
@@ -88,7 +89,7 @@ function navigator(board) {
   return steer
 }
 
-function keeper(bot, k, team, station, glimpse, board, now, drop) {
+function keeper(bot, k, team, station, glimpse, board, now, drop, lightTower) {
   const { skilled, rand } = bot
   if (k.down) return { meow: !k.meow }
   if (k.caught) return idle
@@ -111,7 +112,7 @@ function keeper(bot, k, team, station, glimpse, board, now, drop) {
   }
   const goal = urgent
     ? seen
-    : drop || (help ? friend : recharge ? station : seen && skilled ? seen : bot.goal)
+    : drop || (help ? friend : recharge ? station : seen && skilled ? seen : lightTower ? pad : bot.goal)
   const d = distance(k, goal)
   const walk = angle(k, navigator(board)(k, goal))
   const facing = angle(k, goal)
@@ -207,6 +208,9 @@ function match(venue, rotation, volunteer) {
     goldWakes: 0,
     ghost: bots[volunteer].skilled ? 'gamer' : 'beginner',
     saves: 0,
+    towers: 0,
+    spots: 0,
+    escapes: 0,
     wakes: 0,
     miss: 0,
     taps: 0,
@@ -227,6 +231,9 @@ function match(venue, rotation, volunteer) {
     now = 0
   const log = ({ kind }) => {
     if (kind === 'blackout') blackout = now + 3
+    if (kind === 'beacon') stats.towers++
+    if (kind === 'save' && beaconStrength(r) && !r.keepers.some((k) => sees(k, r.ghost, terrain(r))))
+      stats.escapes++
     if (kind === 'save') stats.saves++
     if (kind === 'charge') stats.charges++
     if (kind === 'gold') stats.goldUses++
@@ -251,7 +258,17 @@ function match(venue, rotation, volunteer) {
         )
         const action = isGhost
           ? ghost(bot, r, board)
-          : keeper(bot, actor, r.keepers, station, glimpse, board, now, r.drop)
+          : keeper(
+              bot,
+              actor,
+              r.keepers,
+              station,
+              glimpse,
+              board,
+              now,
+              r.drop,
+              venue === 'bay' && !r.beacon && !r.dark && distance(actor, pad) < (bot.skilled ? 5 : 2.5),
+            )
         bot.pending = command(action)
         bot.at = frame + bot.delay
         bot.next =
@@ -264,7 +281,9 @@ function match(venue, rotation, volunteer) {
     const pressed = inputs.get(volunteer)?.pounce
     const old = r.active.slice()
     const charging = r.keepers.filter((k) => k.refill > 0)
+    const exposed = beaconStrength(r)
     tick(r, inputs, 1 / fps, log)
+    if (!exposed && beaconStrength(r)) stats.spots++
     for (const input of inputs.values()) consumed(input)
     if (r.lit) litFor++
     else if (litFor) {
@@ -344,12 +363,17 @@ function report(rows) {
     lostCharges: total(rows, 'lostCharge'),
   }
 }
+const venues = process.argv[5] ? [process.argv[5]] : ['museum', 'waves', 'bay']
+assert(
+  venues.every((v) => ['museum', 'waves', 'bay'].includes(v)),
+  'Choose museum, waves or bay',
+)
 const rotations = Number(process.argv[2] ?? 4)
 assert(Number.isInteger(rotations) && rotations > 0)
 const results = [],
   saved = Math.random
 try {
-  for (const stage of ['museum', 'waves'])
+  for (const stage of venues)
     for (let i = 0; i < rotations; i++)
       for (let seat = 0; seat < players; seat++) {
         // The production tick also rolls storms, distractions, voices and recharge locations.
@@ -368,7 +392,7 @@ for (const style of ['together', 'split']) {
   const rows = results.filter((r) => r.style === style)
   if (rows.length) groups[style === 'together' ? 'Long rescues' : 'Nearby rescues'] = report(rows)
 }
-for (const map of [players >= 5 ? 'grand' : 'gallery', 'waves']) {
+for (const map of new Set(results.map((r) => r.map))) {
   for (const ghost of ['beginner', 'gamer']) {
     groups[map + ' / ' + ghost] = report(results.filter((r) => r.map === map && r.ghost === ghost))
   }
@@ -379,6 +403,14 @@ console.log(
     beginners +
     ' beginners per match. Wins count the ghost side. Times are in seconds.',
 )
+if (venues.includes('bay')) {
+  const bay = results.filter((r) => r.map === 'bay')
+  console.log('Lantern Bay totals', {
+    sweeps: total(bay, 'towers'),
+    sightings: total(bay, 'spots'),
+    rescues: total(bay, 'escapes'),
+  })
+}
 console.table(groups, ['games', 'wins', 'ghostWins', 'seconds', 'bells', 'hitters', 'saves', 'wakes'])
 console.log(
   'Nap duration at the 90th percentile, long naps, missed charges, missed pounce taps and time at zero battery',

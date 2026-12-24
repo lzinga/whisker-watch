@@ -5,11 +5,13 @@ import { nearby } from './contours.ts'
 import { layouts } from './layout.ts'
 import { REVIVE, type Round, type SoundEvent } from './game.ts'
 import { Score } from './score.ts'
+import { BayScore, bayTheme, bayBell } from './bay-score.ts'
 import { HallScore, hallClips } from './hall-score.ts'
 import type { State } from './room.ts'
 import type { LobbyCall } from './protocol.ts'
 
 const music = ['ghouls', 'mansion', 'manor']
+const foghorn = 'bay/foghorn'
 const thunder = ['clap', 'strike', 'rumble', 'crack', 'dry']
 const common = [
   'boo',
@@ -22,6 +24,7 @@ const common = [
   'foley/cry',
 ]
 const house = [
+  foghorn,
   ...hallClips,
   ...places,
   'rain',
@@ -57,6 +60,8 @@ export class Sound {
   private melody?: GainNode
   private score?: Score
   private hall?: HallScore
+  private bay?: BayScore
+  private retryBayAt = 0
   private beamAt = -Infinity
   private answerAt = Infinity
   private held = 0
@@ -95,7 +100,8 @@ export class Sound {
         for (const d of this.decks) d.audio.pause()
       } else {
         this.context?.resume().catch(() => {})
-        if ((this.host || this.menu) && this.track >= 0 && this.settings.music) this.play(this.track)
+        if ((this.host || this.menu) && this.track >= 0 && this.settings.music && !this.bay?.playing)
+          this.play(this.track)
       }
     })
   }
@@ -110,10 +116,16 @@ export class Sound {
     if (this.melody) this.melody.gain.value = +this.settings.music
     if (!this.settings.music) {
       this.hall?.stop()
+      this.bay?.stop()
       this.decks.forEach((d) => d.audio.pause())
-    } else if ((this.host || this.menu) && this.track >= 0) this.play(this.track)
+    } else if (
+      (this.host || this.menu) &&
+      this.track >= 0 &&
+      (this.venue !== 'bay' || !this.files.has(bayTheme))
+    )
+      this.play(this.track)
   }
-  unlock(role: boolean | 'menu', firstTrack = 0) {
+  unlock(role: boolean | 'menu', firstTrack = 0, bayPreview = false) {
     const host = role === true
     this.host = host
     this.menu = role === 'menu'
@@ -141,6 +153,7 @@ export class Sound {
       this.melody.connect(this.out!)
       this.score = new Score(ac, this.melody)
       this.hall = new HallScore(ac, this.melody, this.score, this.files)
+      this.bay = new BayScore(ac, this.melody, this.files)
     }
     if (ac.state !== 'running') ac.resume().catch(() => {})
     if ((host || this.menu) && !this.decks.length) {
@@ -165,11 +178,19 @@ export class Sound {
     // same song. Only the live mixer rotates tracks and loads the room sounds.
     if (host || this.menu) {
       this.decks[0].audio.loop = this.menu
-      if (this.track < 0) this.play(firstTrack)
+      if (bayPreview) {
+        this.track = firstTrack
+        this.master!.gain.value = 0
+        this.loadClips([bayTheme, bayBell])
+      } else if (this.track < 0) this.play(firstTrack)
       else if (this.settings.music && this.decks[this.track].audio.paused) this.play(this.track)
     }
     if (this.menu) return
-    for (const id of host ? [...common, ...house] : common) {
+    this.loadClips(host ? [...common, ...house] : common)
+  }
+  private loadClips(ids: string[]) {
+    const ac = this.context!
+    for (const id of ids) {
       if (this.loaded.has(id)) continue
       this.loaded.add(id)
       fetch('./audio/' + id + '.mp3')
@@ -248,8 +269,15 @@ export class Sound {
     this.pressure = easePressure(this.pressure, target, dt)
     if (state.venue && this.venue !== state.venue) {
       this.venue = state.venue
-      const theme = state.venue === 'waves' ? 1 : 0
-      if (this.track !== theme) this.play(theme)
+      if (state.venue !== 'bay') {
+        this.bay?.stop()
+        const theme = state.venue === 'waves' ? 1 : 0
+        if (this.track !== theme || this.decks[theme].audio.paused) this.play(theme)
+      }
+    }
+    if (state.venue === 'bay' && this.settings.music && now >= this.retryBayAt) {
+      this.loadClips([bayTheme, bayBell])
+      this.retryBayAt = now + 10000
     }
     const place = atmosphere(state)
     this.space?.update(place, this.pressure)
@@ -270,6 +298,17 @@ export class Sound {
       this.beatAt = now + 710 - 330 * danger
     }
     if (!this.settings.music || this.track < 0) return
+    const duck = now < this.duck
+    const reward = lighting || ac.currentTime - this.beamAt < 0.62
+    const roomForEffects = duck ? 0.32 : reward ? 0.57 : 1
+    if (state.venue === 'bay' && this.bay?.mix(state, nearest, roomForEffects)) {
+      this.hall?.stop()
+      this.score?.mix(this.lead, this.decks[this.lead].audio, undefined, 0, false)
+      // Silence the previous map only once the island recording has decoded.
+      this.master!.gain.setTargetAtTime(0, ac.currentTime, 0.14)
+      if (this.master!.gain.value < 0.0005) for (const d of this.decks) if (!d.audio.paused) d.audio.pause()
+      return
+    }
     // Answer the opening bells with a quieter phrase while the team holds aim.
     if (lighting && ac.currentTime >= this.answerAt) {
       this.score?.answer(this.lead, true, this.hall?.playing)
@@ -283,12 +322,9 @@ export class Sound {
       : state.stage === 'draw'
         ? 0.78 + 0.22 * Math.min(1, state.delay / 3)
         : 1
-    const duck = now < this.duck
     const lead = this.lead
-    const hall = hallRound && active && r
-    const reward = lighting || ac.currentTime - this.beamAt < 0.62
-    const roomForEffects = duck ? 0.32 : reward ? 0.57 : 1
-    if (hall) {
+    const hall = hallRound && active && state.venue !== 'bay' && r
+    if (hall && state.venue !== 'bay') {
       const pickup = this.hall?.playing ? 0 : this.score?.pickup(lead, this.decks[lead].audio)
       this.hall?.mix(hall, state.venue, nearest, roomForEffects, pickup)
     } else if (this.hall?.playing) {
@@ -359,6 +395,9 @@ export class Sound {
     this.melody = undefined
     this.hall?.stop()
     this.hall = undefined
+    this.bay?.stop()
+    this.bay = undefined
+    this.retryBayAt = 0
     this.score = undefined
     this.held = this.lostAt = this.slipAt = this.recovery = 0
     this.beamAt = -Infinity
@@ -512,6 +551,12 @@ export class Sound {
         const meow = this.sample('silas', 0.3, delay + 0.135)
         if (meow) meow.playbackRate.value = 1.24
       }
+    } else if (kind === 'beacon') {
+      // Only the initial switch press sounds the horn. The rotating bell
+      // can come and go independently when the ghost cuts the power.
+      if (!this.host) return
+      if (this.files.has(foghorn)) this.sample(foghorn, 0.24, 0, -0.18)
+      else this.sample('places/chimes', 0.24)
     } else if (kind === 'storm') {
       if (!this.host) return
       this.sample('foley/switch', 0.125, 0.045)
@@ -600,7 +645,7 @@ export class Sound {
       if (now === undefined || now - this.beamAt < 0.65) return
       this.beamAt = now
       this.sample('foley/lantern-hit', this.host ? 0.415 : 0.31)
-      if (this.host && this.track >= 0 && this.settings.music) {
+      if (this.host && this.track >= 0 && this.settings.music && this.venue !== 'bay') {
         // Let the impact land before the music answers.
         this.score?.answer(this.lead, false, this.hall?.playing)
         this.answerAt = now + 0.83
@@ -653,7 +698,7 @@ export class Sound {
       this.visited.clear()
       this.serial = state.serial
       this.pressure = 0
-      if (this.host && this.serial > 1) this.play((this.track + 1) % 3)
+      if (this.host && this.serial > 1 && state.venue !== 'bay') this.play((this.track + 1) % 3)
     }
     if (this.host) this.mix(state, dt, now)
     if (!r || state.stage !== 'hunt') {
@@ -677,7 +722,7 @@ export class Sound {
     this.clock(r.time)
     const elapsed = r.duration - r.time
     // No glass display rattles, whispered galleries or floorboards beside the lake.
-    if (r.variant === 'waves') return
+    if (r.variant === 'waves' || r.variant === 'bay') return
     const hall = layouts[r.variant]
     const near = hall.ground
       ? hall.ground.islands.some((s) => nearby(s, r.ghost.x, r.ghost.y, 1.2))

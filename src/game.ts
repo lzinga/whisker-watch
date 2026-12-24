@@ -2,6 +2,7 @@ import { nextYowl } from './yowls.ts'
 import { blocker, glide, nearby, onLand, sight } from './contours.ts'
 import cats from './cats.json' with { type: 'json' }
 import { layouts, terrain, sizeFor, type Terrain, type Venue, type Variant } from './layout.ts'
+import { beaconStrength, stepBeacon } from './beacon.ts'
 export const hall = layouts.gallery
 export type Point = { x: number; y: number }
 export const actions = ['pounce', 'dash', 'blackout', 'lamp', 'meow'] as const
@@ -61,6 +62,7 @@ export type Round = {
   trick: number
   effect: number
   effectTime: number
+  beacon: number
   dark: number
   nextEvent: number
   lastStand: boolean
@@ -221,6 +223,9 @@ export function createRound(seats: Player[], random = Math.random, venue: Venue 
   Object.assign(ghost, { x, y })
   keepers.forEach((k, i) => Object.assign(k, { x: spots[i][0], y: spots[i][1], a: 0 }))
   const settings = balance(keepers.length + 1)
+  // The bay has long, open approaches and the sweep can interrupt a grab.
+  // Shorten the hold needed to steal a bell against a team.
+  if (variant === 'bay' && keepers.length > 1) settings.hold *= 0.9
   const start = Math.floor(random() * stations.length)
   return {
     ...settings,
@@ -246,6 +251,7 @@ export function createRound(seats: Player[], random = Math.random, venue: Venue 
     trick: 0,
     effect: -1,
     effectTime: 0,
+    beacon: 0,
     dark: 0,
     nextEvent: settings.duration - 18,
     lastStand: false,
@@ -356,7 +362,7 @@ export function reveal(r: Round, id: number) {
     const light = beamStrength(k, r.ghost, board)
     intensity += (1 - intensity) * light
   }
-  return Math.max(glimpse, intensity)
+  return Math.max(glimpse, intensity, beaconStrength(r))
 }
 export function view(r: Round, id: number): Round {
   if (id === r.ghostId) return r
@@ -388,6 +394,9 @@ export function ghostHealth(r: Round) {
 // size. Six players introduces reduced edge damage, hence the small dip.
 // Joins and disconnects never change the damage rate mid-round.
 export const lightSeconds = [0, 0, 2.2, 4.9, 11.5, 16.5, 15.5, 20.5, 28] as const
+// Long open sightlines on the pier make sustained hits easier. Keep duels
+// unchanged and allow longer exposure for the ghost against a full team.
+const bayLightSeconds = [0, 0, 2.2, 7.5, 13, 22.5, 19, 25, 34] as const
 // A short head start for a fleeing cat. The cooldown outlasts the burst,
 // so running straight away forever won't outrun a determined ghost.
 const sprintCooldown = 4.5
@@ -441,7 +450,7 @@ export function carryKeepers(
   }
 }
 
-function release(r: Round) {
+export function release(r: Round) {
   const victim = r.keepers.find((k) => k.id === r.victim)
   if (victim) victim.caught = false
   r.grab = 0
@@ -762,6 +771,7 @@ export function tick(r: Round, inputs: Map<number, Input>, dt: number, emit: Emi
   }
   // Sample the whole party after movement so seat order cannot change who gets the pulse.
   for (const k of team) if (!k.down) refill(r, k, dt, emit)
+  stepBeacon(r, dt, emit)
   let beams = 0,
     golden = false,
     strongest = 0
@@ -774,17 +784,18 @@ export function tick(r: Round, inputs: Map<number, Input>, dt: number, emit: Emi
     }
   }
   if (beams && !r.lit) emit({ kind: 'beam' })
-  r.lit = beams > 0
+  r.lit = beams > 0 || beaconStrength(r) > 0
   if (r.lit && r.victim !== -1) {
     release(r)
     emit({ kind: 'save' })
   }
-  if (r.lit) {
+  if (beams) {
     // Even a brush with the edge breaks a grab. In a crowd, reward keeping the
     // ghost in the bright part of a beam while preserving the teamwork bonus.
     const power = crowded(r) ? 0.4 + 0.6 * strongest : 1
     const damage =
-      (100 * dt * power * (1 + Math.min(2, beams - 1) * 0.2) * (golden ? 1.5 : 1)) / lightSeconds[r.goal]
+      (100 * dt * power * (1 + Math.min(2, beams - 1) * 0.2) * (golden ? 1.5 : 1)) /
+      (r.variant === 'bay' ? bayLightSeconds : lightSeconds)[r.goal]
     const previous = r.hp
     r.hp = Math.max(0, previous - damage)
     if (r.hp < 1e-7) {

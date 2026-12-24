@@ -23,7 +23,12 @@ export function atmosphere(state: State) {
     park,
     train,
     dark: !!r?.dark,
-    levels: (park ? [0, 0, 0.051, 0.073 + pool * 0.11] : [0.126, 0.108, 0, 0]).map((g) => g * level),
+    levels: (state.venue === 'bay'
+      ? [0.034, 0.027, 0.022, 0.035]
+      : park
+        ? [0, 0, 0.051, 0.073 + pool * 0.11]
+        : [0.126, 0.108, 0, 0]
+    ).map((g) => g * level),
   }
 }
 

@@ -168,6 +168,9 @@
 #museumMap {
   --view: url('./museum.svg');
 }
+#bayMap {
+  --view: url('./bay.svg');
+}
 #wavesMap {
   --view: url('./midway.svg');
 }

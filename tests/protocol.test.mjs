@@ -103,6 +103,7 @@ test('both phone roles can read full TV updates on every map, including an eight
     [2, 'museum'],
     [8, 'museum'],
     [8, 'waves'],
+    [8, 'bay'],
   ]) {
     const players = Array.from({ length: size }, (_, id) => ({ id, cat: id, online: true, volunteer: !id }))
     const r = createRound(players, () => 0, venue)
@@ -113,6 +114,7 @@ test('both phone roles can read full TV updates on every map, including an eight
       for (const bad of [
         { hp: -0.1 },
         { hp: 101 },
+        { beacon: 33 },
         { drop: { x: 2, y: 2 } },
         { goldOffered: true, drop: { x: -1, y: 4 } },
       ]) {

@@ -50,7 +50,7 @@ const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const randomId = (length: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(length)), (n) => alphabet[n % alphabet.length]).join('')
 // A seat carries a numeric cat index. Keep older rosters out of these rooms.
-export const prefix = 'whisker-watch-v12-'
+export const prefix = 'whisker-watch-v13-'
 export const RETRY_LIMIT = 6
 const port = document.querySelector<HTMLMetaElement>('meta[name="local-signal"]')?.content
 const options: PeerOptions = port

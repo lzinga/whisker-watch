@@ -19,6 +19,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { groundPath } from './contours.ts'
+import { LanternBay, drawLight, chartLight } from './bay.ts'
+import { pad } from './beacon.ts'
 import { NightPark } from './park.ts'
 import { downloadPack } from './packs.ts'
 import { floorTilt, layouts } from './layout.ts'
@@ -101,6 +103,13 @@ export function radar(canvas: HTMLCanvasElement, r: Round, me: number) {
     c.fillRect(0, 0, hall.width, hall.height)
     c.fillStyle = '#131f37'
     c.fill(groundPath(hall.ground), 'evenodd')
+    if (r.variant === 'bay') {
+      chartLight(c, r)
+      c.fillStyle = '#ffd469'
+      c.beginPath()
+      c.arc(pad.x, pad.y, 0.93, 0, TAU)
+      c.fill()
+    }
     c.restore()
   } else
     for (const [x, y, w, d] of hall.walls) c.fillRect((x - w / 2) * sx, (y - d / 2) * sy, w * sx, d * sy)
@@ -150,6 +159,7 @@ export class Museum {
   coats: ShaderMaterial
   building: ShaderMaterial
   water: ShaderMaterial
+  bay!: LanternBay
   park!: NightPark
   models = new Map<string, Mesh>()
   puppets: TransformNode[] = []
@@ -246,6 +256,7 @@ export class Museum {
           'power',
           'dimensions',
           'park',
+          'beacon',
           'surge',
           'tailTurn',
           'attack',
@@ -259,6 +270,7 @@ export class Museum {
     )
     m.backFaceCulling = false
     m.setVector2('dimensions', new Vector2(layouts.gallery.width, layouts.gallery.height))
+      .setVector4('beacon', new Vector4())
       .setFloat('kind', hall)
       .setFloat('park', 0)
       .setFloat('surge', 0)
@@ -270,7 +282,7 @@ export class Museum {
       .setTexture('surface', this.light.surface)
     return m
   }
-  private loadPack(pack: 'gallery' | 'waves', bytes: ArrayBuffer) {
+  private loadPack(pack: 'gallery' | 'waves' | 'bay', bytes: ArrayBuffer) {
     const v = new DataView(bytes)
     let offset = 0
     while (offset < bytes.byteLength) {
@@ -339,8 +351,8 @@ export class Museum {
       data.applyToMesh(mesh)
       mesh.material = kitten
         ? this.coats
-        : pack === 'waves'
-          ? name === 'surf' || name === 'lake'
+        : pack !== 'gallery'
+          ? name === 'surf' || name === 'lake' || name === 'bayOcean'
             ? this.water
             : this.building
           : name === 'gallery' || name === 'grand' || name.startsWith('display')
@@ -353,10 +365,15 @@ export class Museum {
     }
   }
   async init() {
-    // Neither request can write into an abandoned engine after a retry.
-    const [gallery, waves] = await Promise.all([downloadPack('gallery'), downloadPack('waves')])
+    const [gallery, waves, bay] = await Promise.all([
+      downloadPack('gallery'),
+      downloadPack('waves'),
+      downloadPack('bay'),
+    ])
     this.loadPack('gallery', gallery)
     this.loadPack('waves', waves)
+    this.loadPack('bay', bay)
+    this.bay = new LanternBay(this.models)
     this.park = new NightPark(this.models)
     for (const [i, cat] of cats.entries()) {
       const root = new TransformNode(cat.name, this.scene)
@@ -443,6 +460,7 @@ export class Museum {
   setStage(active: boolean) {
     this.rings.flush()
     this.park.enable(false)
+    this.bay.enable(false)
     this.get('gallery').setEnabled(!active)
     this.get('grand').setEnabled(false)
     for (const [name, mesh] of this.models) {
@@ -618,10 +636,13 @@ export class Museum {
     const hall = layouts[r.variant],
       { width: W, height: H, cells: stations, exhibits, targets } = hall
     const big = r.variant !== 'gallery',
-      park = r.variant === 'waves'
+      park = r.variant === 'waves',
+      bay = r.variant === 'bay'
     if (this.serial !== serial || this.light.plan !== hall) {
       this.get('grand').setEnabled(r.variant === 'grand')
       this.park.enable(park)
+      this.bay.enable(bay)
+      for (let i = 0; i < 3; i++) this.get('shuttle' + i).setEnabled(i < hall.rails.length)
       this.building.setFloat('park', +park)
       this.get('gallery').setEnabled(!big)
       for (let i = stations.length; i < layouts.grand.cells.length; i++)
@@ -644,6 +665,9 @@ export class Museum {
     const dawn = ease(1 - r.time / 30)
     this.building.setFloat('dawn', dawn)
     this.water.setFloat('dawn', dawn)
+    const light = this.bay.update(r, t)
+    this.building.setVector4('beacon', light)
+    this.water.setVector4('beacon', light)
     const team = r.keepers.filter((k) => k.online)
     const hunter = me === r.ghostId
     const self = hunter ? r.ghost : team.find((k) => k.id === me)
@@ -710,6 +734,12 @@ export class Museum {
       m.rotation.y = p.a
       movement.push(p)
     }
+    if (bay)
+      this.water
+        .setFloat('time', t)
+        .setFloat('power', this.power)
+        .setFloat('flash', flash)
+        .setFloat('surge', 0)
     if (park) {
       const rideTime = gentle.matches ? 0 : r.duration - r.time
       this.water
@@ -882,8 +912,8 @@ export class Museum {
     }
     for (const [i, s] of exhibits.entries()) {
       const m = this.get('display' + i)
-      m.setEnabled(!park)
-      if (park) continue
+      m.setEnabled(!hall.ground)
+      if (hall.ground) continue
       const active = i === r.effect && !gentle.matches
       m.position.set(s.x, 0.63 + (active ? 0.32 * (1 + Math.sin(t * 6)) : 0), -s.y)
       m.rotation.z = active ? 0.17 * Math.sin(t * 16) : 0
@@ -962,6 +992,7 @@ export class Museum {
       }
     }
     c.globalCompositeOperation = 'source-over'
+    if (bay) drawLight(c, r, px, py, scale, label)
     if (replay) replayTrails(c, replay, px, py, pixel)
     if (r.drop) {
       ring(r.drop, GOLD_RADIUS, gold, 0.09)

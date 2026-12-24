@@ -1,4 +1,4 @@
-type Pack = 'gallery' | 'waves'
+type Pack = 'gallery' | 'waves' | 'bay'
 declare const __PACKS__: Record<Pack, { size: number; version: string }>
 
 export class PackError extends Error {

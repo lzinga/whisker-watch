@@ -11,6 +11,7 @@ import {
   type Round,
   type SoundEvent,
 } from './game.ts'
+import { cycle } from './beacon.ts'
 import { layouts } from './layout.ts'
 import { yowls } from './yowls.ts'
 import type { Receipt } from './link.ts'
@@ -133,6 +134,7 @@ const sounds = new Set([
   'finale',
   'dash',
   'beam',
+  'beacon',
   'save',
   'milestone',
   'gold',
@@ -177,7 +179,7 @@ function actor(p: Actor) {
   )
 }
 function round(r: Round) {
-  if (!r || !['gallery', 'grand', 'waves'].includes(r.variant)) return false
+  if (!r || !['gallery', 'grand', 'waves', 'bay'].includes(r.variant)) return false
   const board = layouts[r.variant]
   return (
     actor(r.ghost) &&
@@ -192,6 +194,9 @@ function round(r: Round) {
     integer(r.effect, -1, board.targets.length - 1) &&
     integer(r.victim, -1, 7) &&
     integer(r.goal, 2, 8) &&
+    finite(r.beacon) &&
+    r.beacon >= 0 &&
+    r.beacon <= cycle &&
     finite(r.hp) &&
     r.hp >= 0 &&
     r.hp <= 100 &&
@@ -235,7 +240,7 @@ function round(r: Round) {
 function state(s: State, id: number) {
   return (
     s &&
-    (s.venue === 'museum' || s.venue === 'waves') &&
+    (s.venue === 'museum' || s.venue === 'waves' || s.venue === 'bay') &&
     integer(s.serial) &&
     finite(s.delay) &&
     typeof s.reason === 'string' &&
