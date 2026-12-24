@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fireside · A Whisker Watch Christmas</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#070406;color:#ffefd1;overflow:hidden;font:16px Georgia,serif;user-select:none}
+body{display:grid;place-items:center}
+main{position:relative;width:min(100vw,177.777778vh);aspect-ratio:16/9;background:center/cover no-repeat;isolation:isolate}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+nav{position:fixed;bottom:max(4vh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;border-radius:40px;background:#140f19da;border:1px solid #ffcd773b;box-shadow:0 4px 20px #07030966;padding:5px;transition:opacity .65s;backdrop-filter:blur(16px)}
+button{height:44px;min-width:44px;display:flex;align-items:center;justify-content:center;border-radius:40px;color:inherit;background:none;border:0;cursor:pointer;gap:9px;font:inherit;white-space:nowrap}
+button:hover,button:focus-visible{background:#f7d8a328;outline:1px solid #ffdea980}
+svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:21px;height:21px}
+#sound{background:#ffe0a4;color:#341b12;padding:0 18px}
+#sound:hover{background:#fff0ca}
+body.idle nav{opacity:0;pointer-events:none}
+body.idle{cursor:none}
+@media(max-width:460px){#sound{padding:0 11px;font-size:14px}}
+</style>
+<main aria-label="Thirteen cats in knitted sweaters gathered around a fire and mugs of cocoa while snow falls outside.">
+<canvas id="cottage" width="1672" height="941"></canvas>
+<canvas id="atmosphere" width="1672" height="941"></canvas>
+</main>
+<nav aria-label="Fireside controls">
+<button id="pause" title="Pause or play (Space)" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="transport" d="M8 5v14M16 5v14" stroke-width="3"/></svg></button>
+<button id="sound" title="Toggle fireplace audio (M)"><svg viewBox="0 0 24 24"><path d="M12 2c1 6-5 6-3 11-2 0-3-2-3-3-6 9 5 15 11 10 5-4 2-10 0-12 0 3-1 4-2 4 1-4 0-7-3-10Z"/><path d="M11 21c-3-2 1-5 1-6 2 2 4 4 1 6"/></svg><span>Hear the fire</span></button>
+<button id="full" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+</nav>
+<script src="animation.js"></script>
+<script src="details.js"></script>
+<script src="player.js"></script>
+</html>

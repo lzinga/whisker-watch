@@ -896,6 +896,8 @@ function popup(id: string) {
 }
 button('dismiss').onclick = button('stay').onclick = button('stayMenu').onclick = () => dialog.close()
 button('leave').onclick = () => popup('confirm')
+button('christmas').hidden = new Date().getMonth() !== 11
+button('christmas').onclick = () => location.assign('./christmas/')
 button('soundRoom').onclick = () => {
   popup('listening')
   sound.stop()

@@ -1418,6 +1418,7 @@ body.play dialog::backdrop {
 #backdrop.soft #menuMotion {
   display: none;
 }
+#christmas,
 #soundRoom {
   position: absolute;
   right: max(var(--safe), 2.2vmax);
@@ -1432,6 +1433,16 @@ body.play dialog::backdrop {
   box-shadow:
     inset 0 1px 0 #ffffff21,
     0 4px 20px #03081980;
+}
+#christmas {
+  right: auto;
+  left: max(var(--safe), 2.2vmax);
+  background: linear-gradient(145deg, #194e43, #092622);
+}
+@media (max-width: 740px) {
+  #christmas span {
+    display: none;
+  }
 }
 #soundRoom svg {
   color: var(--mint);
