@@ -709,13 +709,21 @@ export class Sound {
       return
     }
     // Practice combines the TV mix and the keeper's proximity cues.
-    if (own && !own.down && !own.caught && own.fear >= 3 && age < 650 && now >= this.dangerAt) {
+    const audioWarning = !this.host && !navigator.vibrate && this.feedback.enabled
+    if (
+      own &&
+      !own.down &&
+      !own.caught &&
+      own.fear >= (audioWarning ? 2 : 3) &&
+      age < 650 &&
+      now >= this.dangerAt
+    ) {
       // Two distinct falling notes on the threatened phone. Leave room
       // between pairs and let the successful lantern hit play on its own.
       if (!r.lit || r.ghost.x < 0) {
-        this.note(740, 520, 0.13, 0, 0.095, 'triangle')
-        this.note(622, 370, 0.18, 0.16, 0.1, 'triangle')
-        this.dangerAt = now + (own.fear >= 4 ? 1650 : 3000)
+        this.note(740, 520, 0.13, 0, audioWarning ? 0.155 : 0.095, 'triangle')
+        this.note(622, 370, 0.18, 0.16, audioWarning ? 0.16 : 0.1, 'triangle')
+        this.dangerAt = now + (own.fear >= 4 ? 1650 : audioWarning ? 2000 : 3000)
       }
     }
     if (!this.host) return

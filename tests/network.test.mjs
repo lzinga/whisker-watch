@@ -136,8 +136,8 @@ test('a delayed snapshot replays only the pending portion of a turn, focus and s
   const saved = structuredClone(r)
   m.confirm([1, 20])
   const result = m.project(r, 1, idle, 130, 35).keepers[0]
-  near(result.x, start + 2.85 * 0.05)
-  near(result.y, p.y + 1.95 * 0.04)
+  near(result.x, start + 3.22 * 0.05)
+  near(result.y, p.y + 2.9 * 0.04)
   near(result.a, Math.PI)
   assert.ok(!result.walking && !result.focus)
   const stopped = m.project(r, 1, idle, 155, 60).keepers[0]
@@ -266,7 +266,7 @@ test('prediction respects the museum gates, park terrain, stale links and forced
     m.sent(0, right)
     const predicted = m.project(r, 1, right, 270, 270).keepers[0]
     assert.ok(clear(predicted.x, predicted.y, 0.2, terrain(r)))
-    assert.ok(predicted.x - p.x <= 2.85 * 0.2 + 0.0001)
+    assert.ok(predicted.x - p.x <= 3.22 * 0.2 + 0.0001)
     if (venue === 'museum') assert.ok(predicted.x <= 14.67)
     assert.deepEqual(m.project(r, 1, right, 360, 360).keepers[0], p)
     for (const state of [{ caught: true }, { down: true }, { online: false }]) {

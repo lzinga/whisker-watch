@@ -8,6 +8,7 @@ import {
   lens,
   goldAngle,
   goldFocusAngle,
+  focusAngle,
   lampOn,
   lampPower,
   type Actor,
@@ -102,7 +103,7 @@ export class Lighting {
   surface: DynamicTexture
   light: DynamicTexture
   wide = falloff(0.54)
-  focused = falloff(0.27)
+  focused = falloff(focusAngle)
   private golden?: HTMLCanvasElement
   private goldenFocus?: HTMLCanvasElement
   last = -100

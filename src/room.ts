@@ -104,6 +104,7 @@ export class Room {
   net = new Link()
   motion = new Motion()
   readonly replay = new RoundReplay()
+  private replaying = false
   private greetings = new Greetings()
   onLobbyCall?: (id: number, voice: LobbyCall) => void
   private callAfter = new Map<number, number>()
@@ -429,6 +430,7 @@ export class Room {
         }
         if (msg.type === 'skipIntro' && leader(this.state) === id) this.skipIntro()
         if (this.state.stage !== 'lobby' && this.state.stage !== 'end') return
+        if (this.state.stage === 'end' && this.state.delay > 0) return
         if (msg.type === 'start' && leader(this.state) === id) this.start()
         if (msg.type === 'cat') {
           if (chooseCat(this.state.players, id, msg.cat)) this.sync()
@@ -522,6 +524,7 @@ export class Room {
   }
   start() {
     if (!this.host || !ready(this.state) || !['lobby', 'end'].includes(this.state.stage)) return
+    this.replaying = false
     // A disconnected lobby seat cannot reappear halfway through a new hunt.
     for (const p of this.state.players) if (!p.online) this.drop(p.id, true)
     this.state.round = createRound(this.state.players, Math.random, this.state.venue)
@@ -542,10 +545,18 @@ export class Room {
   }
   lobby() {
     if (!this.host) return
+    this.replaying = false
+    this.state.delay = 0
     this.state.stage = 'lobby'
     this.replay.clear()
     this.state.reason = ''
     delete this.state.round
+    this.sync()
+  }
+  setReplay(active: boolean) {
+    if (!this.host || this.state.stage !== 'end') return
+    this.replaying = active
+    this.state.delay = active ? 4 : 0
     this.sync()
   }
   pause() {
@@ -638,6 +649,12 @@ export class Room {
       if (age > 45000 && state.stage === 'lobby') this.drop(p.id, true)
     }
     const missing = this.missing()
+    // Hold the phones dark for the winner, then offer rematch controls.
+    // The same host clock keeps late arrivals and reconnects in sync.
+    if (state.stage === 'end' && !this.replaying && state.delay > 0) {
+      state.delay = Math.max(0, state.delay - dt)
+      if (!state.delay) this.sync()
+    }
     if (state.stage === 'draw') {
       state.delay = Math.max(0, state.delay - dt)
       if (!state.delay) {
@@ -669,6 +686,7 @@ export class Room {
       this.replay.record(state.round)
       if (state.round.result) {
         state.stage = 'end'
+        state.delay = 4
         this.sync()
       }
     }

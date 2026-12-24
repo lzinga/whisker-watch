@@ -1,4 +1,4 @@
-import { sprinting, type Actor } from './game.ts'
+import { lampRate, sprinting, type Actor } from './game.ts'
 
 // Shared by the 3D TV overlay and the lightweight overhead view.
 export function warning(fear: number) {
@@ -6,6 +6,8 @@ export function warning(fear: number) {
   if (fear >= 3) return { mark: '!', color: '#ff943c' }
   if (fear) return { mark: '?', color: '#ffe665' }
 }
+
+export const lowOil = (k: Actor) => !k.gold && !k.out && k.battery <= 10
 
 export function keeperLabel(k: Actor, name: string) {
   const state = k.caught
@@ -18,8 +20,10 @@ export function keeperLabel(k: Actor, name: string) {
           ? '★ ' + Math.ceil(k.gold) + 's'
           : k.refill
             ? 'Filling'
-            : k.battery < 7
-              ? 'Oil!'
+            : lowOil(k)
+              ? k.battery
+                ? 'Oil ' + Math.ceil(k.battery / lampRate(k)) + 's'
+                : 'Dim · Get oil'
               : sprinting(k)
                 ? 'Run!'
                 : k.lock

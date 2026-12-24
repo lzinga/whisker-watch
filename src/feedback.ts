@@ -25,15 +25,15 @@ export function easePressure(current: number, target: number, dt: number) {
 export const intervals = [0, 1100, 860, 730, 660, 570]
 export const warnings = [
   [],
-  [58],
-  [74, 94, 54],
-  [104, 70, 82],
-  [106, 82, 68, 78, 68],
-  [116, 66, 79, 64, 79],
+  [90],
+  [105, 94, 70],
+  [135, 70, 110],
+  [145, 82, 95, 78, 95],
+  [165, 66, 110, 64, 105],
 ]
 export const signals = {
   storm: [68, 54, 36],
-  scare: [190, 65, 85, 60, 210],
+  scare: [260, 65, 110, 60, 260],
   dash: [36],
   pounce: [115, 50, 75],
   save: [32, 56, 32],

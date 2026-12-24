@@ -17,11 +17,7 @@ import {
   lampRate,
   isDuel,
   ghostHealth,
-  sprinting,
   CAPACITY,
-  GOLD_TIME,
-  REVIVE,
-  REFILL,
   POUNCE,
   pounceTarget,
   targets,
@@ -241,7 +237,9 @@ function screen(name: string) {
   show('padCard', false)
   fitPhone()
   for (const e of document.querySelectorAll<HTMLElement>('.screen, #hud')) e.hidden = e.id !== mode
-  show('tools', name !== 'draw' && name !== 'replay')
+  const quiet = name === 'watchTV'
+  document.body.classList.toggle('watchTV', quiet)
+  show('tools', !quiet && name !== 'draw' && name !== 'replay')
   show('menuMusic', name === 'home')
   if (name === 'home' && sound.settings.music) sound.unlock('menu')
   const showtime = name === 'draw' && !!room?.host && !!museum
@@ -249,7 +247,7 @@ function screen(name: string) {
   const game = name === 'hud' || name === 'replay'
   document.body.classList.toggle('play', game)
   document.body.classList.toggle('spectator', !!room?.host)
-  show('backdrop', !game && !showtime)
+  show('backdrop', !quiet && !game && !showtime)
   el('backdrop').classList.toggle('soft', name !== 'home')
   show('world', (game && !tvMap) || showtime)
   show('effects', game || showtime)
@@ -351,7 +349,12 @@ function refresh() {
     loading(status || 'Lighting the lanterns…')
     return
   }
-  const newKey = [stage, state.venue, state.serial, state.reason, me, JSON.stringify(players)].join('/')
+  // The TV owns the shared presentation. Never mount it on a controller,
+  // including a phone reconnecting partway through a replay.
+  const quiet = !host && (stage === 'draw' || stage === 'paused' || (stage === 'end' && state.delay > 0))
+  const newKey = [stage, quiet, state.venue, state.serial, state.reason, me, JSON.stringify(players)].join(
+    '/',
+  )
   if (newKey === key) return
   key = newKey
   const canStart = ready(state),
@@ -495,7 +498,9 @@ function refresh() {
       requestedGhostScene = true
       void models()
     }
-    if (stage === 'draw') {
+    if (quiet) {
+      screen('watchTV')
+    } else if (stage === 'draw') {
       screen('draw')
     } else if (stage === 'hunt') {
       screen('hud')
@@ -535,17 +540,15 @@ function refresh() {
       show('meow', false)
       show('map', false)
     } else {
-      // Phones can vote or request a rematch immediately. A vote or a
-      // reconnect during playback must not restart the TV's replay.
+      // A reconnect during playback must not restart the TV's replay.
       const available = host && stage === 'end' && room.replay.ready
       if (available && mode === 'replay') return
-      if (available && mode === 'hud' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-        return playReplay()
       screen('roundOver')
+      for (const id of ['summary', 'result', 'reason']) show(id, host)
       show('watchAgain', available)
       const paused = stage === 'paused'
       text('summary', paused ? 'Whisker Watch' : cat.name + ' was the ghost')
-      text('result', paused ? 'Hunt paused' : r.win ? 'Keepers win!' : 'Ghost wins!')
+      text('result', paused ? 'Hunt paused' : r.win ? 'Cats win!' : 'Ghost wins!')
       text('reason', paused ? state.reason : r.result)
       text('again', paused ? 'Resume' : 'Play again')
       show('again', paused ? host : host || captain)
@@ -564,10 +567,11 @@ function playReplay() {
   if (!room?.host || room.state.stage !== 'end' || !room.replay.ready || !display) return
   const r = room.state.round!
   screen('replay')
+  room.setReplay(true)
   museum?.reset()
   replayStart = performance.now()
   captionUntil = 0
-  text('replayWinner', r.win ? 'Keepers win!' : 'Ghost wins!')
+  text('replayWinner', r.win ? 'Replay · Cats win!' : 'Replay · Ghost wins!')
   el<HTMLImageElement>('replayFace').src = display.photos[r.ghost.cat]
   text('replayCaption', cats[r.ghost.cat].name + ' was the ghost')
   el('replayFill').style.transform = 'scaleX(0)'
@@ -575,6 +579,7 @@ function playReplay() {
 function finishReplay() {
   if (mode !== 'replay') return
   screen('roundOver')
+  room?.setReplay(false)
   key = ''
   refresh()
 }
@@ -664,9 +669,8 @@ function pulse(now: number) {
     node.style.boxShadow = shadow
     node.dataset.color = color
   }
-  node.style.opacity = matchMedia('(prefers-reduced-motion: reduce)').matches
-    ? '0'
-    : String(level * level * 0.85)
+  const steady = matchMedia('(prefers-reduced-motion: reduce)').matches
+  node.style.opacity = steady ? (level && hazard ? '0.55' : '0') : String(level * level * 0.95)
 }
 function hunt(now: number) {
   if (!room || !room.state.round) return
@@ -674,12 +678,30 @@ function hunt(now: number) {
     r = state.round!
   const ghost = me === r.ghostId,
     sec = Math.ceil(r.time)
+  // Keep shared objectives, countdowns and meters on the TV.
+  const k = r.keepers.find((p) => p.id === me)
+  const sleeping = !!k?.down
+  if (k) {
+    const elapsed = now - (room.locators.get(me) ?? -Infinity)
+    button('findMe').disabled = elapsed < LOCATE_COOLDOWN
+    text('locateText', elapsed < LOCATE_TIME ? 'On TV' : 'Find me')
+    const awake = !sleeping
+    for (const id of ['targeting', 'aim', 'focus']) show(id, awake)
+    show('meow', sleeping)
+    if (sleeping !== el('controls').classList.contains('asleep')) {
+      resetInput()
+      el('controls').classList.toggle('asleep', sleeping)
+      el('move').querySelector('b')!.textContent = sleeping ? 'Spirit' : 'Move'
+    }
+    if (sleeping) cooldown('meow', k.meow)
+    else touch.light(false, !!k.out || k.caught || !k.online || (!k.gold && !k.battery))
+    pulse(now)
+    return
+  }
   text('clock', Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'))
   text('keepers', (ghost ? 'Bells ' : 'Bells stolen ') + r.bells + '/' + r.goal)
   text('haunted', 'Ghost ' + ghostHealth(r) + ' HP')
   el('clock').classList.toggle('urgent', r.time <= 30)
-  const k = r.keepers.find((p) => p.id === me)
-  const sleeping = !!k?.down
   const caught = r.victim >= 0
   const victim = r.keepers.find((p) => p.id === r.victim)
   const grab = Math.max(0, r.hold - r.grab).toFixed(1)
@@ -703,9 +725,11 @@ function hunt(now: number) {
   if (r.dark) goal = 'Lights out!'
   if (host && r.lit)
     goal =
-      beaconStrength(r) && !r.keepers.some((k) => sees(k, r.ghost, terrain(r)))
-        ? 'Ghost spotted! Aim your lanterns'
-        : 'Hit! Keep the ghost in the light'
+      r.goal === 3 && r.keepers.some((k) => k.focus && !k.gold && sees(k, r.ghost, terrain(r)))
+        ? 'Focused hit! +25% damage'
+        : beaconStrength(r) && !r.keepers.some((k) => sees(k, r.ghost, terrain(r)))
+          ? 'Ghost spotted! Aim your lanterns'
+          : 'Hit! Keep the ghost in the light'
   if (host && r.drop) goal = 'Last cat! Run to the Golden Lantern'
   if (host && champion)
     goal =
@@ -739,62 +763,15 @@ function hunt(now: number) {
       cooldown(action, cd, action === 'pounce' ? !ready : action === 'blackout' && caught)
     }
   }
-  if (k) {
-    const elapsed = now - (room.locators.get(me) ?? -Infinity)
-    button('findMe').disabled = elapsed < LOCATE_COOLDOWN
-    text('locateText', elapsed < LOCATE_TIME ? 'On TV' : 'Find me')
-    const awake = !sleeping
-    for (const id of ['targeting', 'aim', 'focus']) show(id, awake)
-    show('meow', sleeping)
-    if (sleeping !== el('controls').classList.contains('asleep')) {
-      resetInput()
-      el('controls').classList.toggle('asleep', sleeping)
-      el('move').querySelector('b')!.textContent = sleeping ? 'Spirit' : 'Move'
-    }
-    if (sleeping) {
-      cooldown('meow', k.meow)
-      meter = 'Revival · ' + percent(k.revive / REVIVE)
-      fill = k.revive / REVIVE
-      goal = k.revive
-        ? 'Your friends are waking you!'
-        : isDuel(r)
-          ? 'Waking up in ' + k.wake.toFixed(1) + 's'
-          : 'Meow for help · Wake in ' + Math.ceil(k.wake) + 's'
-    } else {
-      fill = k.battery / CAPACITY
-      meter = !k.battery ? 'Dim · Find oil' : 'Oil  ' + percent(fill)
-      const blocked = !!k.out || k.caught || !k.online
-      touch.light(false, blocked || (!k.gold && !k.battery))
-      goal = input.lock ? 'Tap Aim to release' : 'Tap Aim to fix direction'
-      if (k.fear) goal = k.fear === 5 ? 'Pounce range!' : 'Ghost nearby!'
-      if (input.focus) goal = 'Focused beam'
-      if (sprinting(k)) goal = 'Run!'
-      if (k.safe) goal = 'Protected'
-      if (k.battery < 7) goal = 'Find a green oil ring'
-      if (k.refill) goal = 'Filling lantern · ' + percent(k.refill / REFILL)
-      if (r.drop) goal = 'Run to the Golden Lantern'
-      if (k.gold) {
-        meter = 'Gold · ' + Math.ceil(k.gold) + 's'
-        fill = k.gold / GOLD_TIME
-        goal = 'Double rescue speed!'
-      }
-      if (k.out) goal = 'Light disabled · ' + k.out.toFixed(1) + 's'
-      if (k.caught) goal = 'Grabbed! · ' + grab + 's'
-    }
-  }
-  if (victim && (!k || k.caught)) {
+  if (victim) {
     meter = 'Pounce'
     fill = r.grab / r.hold
   }
   text('meterText', meter)
   el('bar').style.width = percent(fill)
-  el('bar').classList.toggle('alert', (!k && !!victim) || fill < 0.22)
-  el('bar').classList.toggle('golden', !!k?.gold && !k.caught)
+  el('bar').classList.toggle('alert', !!victim || fill < 0.22)
   text('mission', goal)
   pulse(now)
-  // A keeper phone is a controller. Skip the 3D scene, map and motion
-  // projection entirely, while keeping the private warnings and audio.
-  if (k) return
   const drawView = host ? r : room.motion.project(r, me, input, now, Math.max(0, now - room.lastContact))
   const locators = host ? room.locators : undefined
   if (tvMap) tvMap.draw(drawView, false, locators, now, me)
@@ -992,7 +969,12 @@ for (const control of document.querySelectorAll<HTMLButtonElement>('[data-settin
   paint()
   if (setting === 'buzz' && !navigator.vibrate) {
     control.firstChild!.textContent = 'Visual warnings'
-    text('vibrationNote', 'Vibration is unavailable on this device.')
+    text(
+      'vibrationNote',
+      /Android/i.test(navigator.userAgent)
+        ? 'This browser can’t vibrate. Use Chrome on Android for vibration, or watch the glowing edges and listen for alerts.'
+        : 'Vibration unavailable. Watch the glowing edges and listen for alerts.',
+    )
   }
 }
 for (const back of document.querySelectorAll<HTMLButtonElement>('[data-back]')) back.onclick = home

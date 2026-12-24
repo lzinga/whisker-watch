@@ -438,6 +438,22 @@ test('every lobby size starts at 100 HP and retains its pounce and clock rules',
     assert.ok(r.ghost.x > r.keepers[0].x)
   }
 })
+test('three-player focused hits get one bonus and never multiply the golden boost', () => {
+  function damage(players, focus, gold = 0) {
+    const r = round(players)
+    for (const k of r.keepers) place(k, { x: 1.4, y: 2 })
+    place(r.ghost, { x: 3, y: 2 })
+    r.keepers[0].gold = gold
+    run(r, 0.5, { 1: { focus }, 2: { focus } })
+    return 100 - r.hp
+  }
+  const wide = damage(3, false)
+  assert.ok(wide > 0)
+  assert.ok(Math.abs(damage(3, true) / wide - 1.25) < 1e-6)
+  assert.ok(Math.abs(damage(3, true, 6) / wide - 1.5) < 1e-6)
+  assert.equal(damage(4, true), damage(4, false))
+})
+
 test('damage never pauses at HP milestones, never resets Dash and caps the team bonus', () => {
   const r = round(8)
   for (const p of r.keepers) place(p, { x: 1.4, y: 2 })

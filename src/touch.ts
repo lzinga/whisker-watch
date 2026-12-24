@@ -56,7 +56,10 @@ export function controls(input: Input) {
     const t = active.get(e.pointerId)
     if (!t) return
     const delta = playDelta(e.clientX - t.x, e.clientY - t.y)
-    const { x, y, n } = deflection(delta.x, delta.y, t.radius * fullStick)
+    // Keeper thumbs can reach full stride without crossing most of the pad.
+    // Keep the original travel for ghost movement and the Focus ring.
+    const keeperMove = t.name === 'move' && document.body.classList.contains('controller')
+    const { x, y, n } = deflection(delta.x, delta.y, t.radius * (keeperMove ? 0.42 : fullStick))
     if (t.name === 'move') {
       input.x = x
       input.y = y

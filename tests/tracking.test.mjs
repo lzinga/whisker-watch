@@ -20,7 +20,27 @@ test('controller colors match the knit on every cat', () => {
   cats.forEach((cat, i) => assert.equal(ringColor(i), '#' + cat.sweater))
 })
 
-test('only Find Me and rescue labels appear by default', () => {
+test('TV oil countdown works without Find Me, yields to rescues and clears after refilling', () => {
+  const [keeper] = keepers()
+  const labels = new TvLabels()
+  const tag = () => labels.place([{ keeper, x: 420, y: 240 }], 1280, 720, 22, false, 10, measure)[0]?.text
+  keeper.battery = 10
+  assert.match(tag(), /Oil 10s/)
+  keeper.focus = true
+  assert.match(tag(), /Oil 5s/)
+  keeper.battery = 0
+  assert.match(tag(), /Dim · Get oil/)
+  keeper.caught = true
+  assert.match(tag(), /HELP!/)
+  keeper.caught = false
+  keeper.refill = 0.2
+  assert.match(tag(), /Filling/)
+  keeper.refill = 0
+  keeper.battery = 30
+  assert.equal(tag(), undefined)
+})
+
+test('well supplied cats only need Find Me and rescue labels', () => {
   const anchors = keepers().map((keeper, i) => ({ keeper, x: 150 + i * 200, y: 450 }))
   const layout = new TvLabels()
   const place = (now, locators) => layout.place(anchors, 1600, 900, 28, true, now, measure, false, locators)
@@ -81,7 +101,7 @@ test('a seven-cat pileup keeps tags separate, including sleeping and captured ca
     assert.equal(tags.length, 7)
     assert.match(tags[0].text, /HELP!/)
     assert.match(tags[1].text, /Wake in 8s/)
-    assert.equal(tags[2].text, '')
+    assert.match(tags[2].text, /Dim · Get oil/)
     for (const [i, tag] of tags.entries()) {
       assert.ok(tags.slice(0, i).every((other) => !overlaps(tag, other)))
       assert.ok(tag.x >= 0 && tag.x + tag.w <= w && tag.y >= 0 && tag.y + tag.h <= (w * 9) / 16)

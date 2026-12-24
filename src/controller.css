@@ -1,4 +1,14 @@
 /* The TV carries the game. Each whole half of the handset accepts a thumb. */
+body.watchTV {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  touch-action: none;
+}
+.controller #edgePulse {
+  z-index: 5;
+  border-radius: 0;
+}
 body.controller #hud {
   --stick: min(48vmin, 25vmax, 252px);
   --side: calc(20vmax - var(--stick) / 2);
@@ -64,8 +74,8 @@ body.controller #hud {
 #padCard {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
-  top: 5%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   width: 32%;
   z-index: 2;
   pointer-events: none;
@@ -124,20 +134,6 @@ body.controller #hud {
     Georgia,
     serif;
 }
-.controller #hud #meter {
-  top: 65%;
-  height: 6.4vmin;
-  font-size: clamp(12px, 3.6vmin, 21px);
-  width: 24%;
-}
-body.controller #hud #mission {
-  bottom: 10%;
-  max-width: 31%;
-  background: transparent;
-  border: 0;
-  font-size: clamp(12px, 3.7vmin, 21px);
-  color: #fff0d5;
-  text-align: center;
-  padding: 0;
-  white-space: normal;
+.controller #hud :is(#meter, #mission) {
+  display: none;
 }

@@ -284,13 +284,14 @@ export const fearAt = (d: number) =>
   d <= POUNCE ? 5 : d < 1.8 ? 4 : d < 2.75 ? 3 : d < 3.8 ? 2 : d < 5 ? 1 : 0
 export const goldAngle = 0.78
 export const goldFocusAngle = 0.42
+export const focusAngle = 0.34
 export const lens = (p: Actor) =>
   p.gold
     ? p.focus
       ? [5.45, goldFocusAngle]
       : [4.25, goldAngle]
     : p.focus && p.battery
-      ? [4.95, 0.27]
+      ? [4.95, focusAngle]
       : [2.1 + 1.3 * Math.min(1, p.battery / 4), 0.54]
 export function clear(x: number, y: number, r = 0.2, board: Terrain = hall) {
   if (board.ground) return !blocker(board.ground, x, y, r)
@@ -362,7 +363,8 @@ export function reveal(r: Round, id: number) {
     const light = beamStrength(k, r.ghost, board)
     intensity += (1 - intensity) * light
   }
-  return Math.max(glimpse, intensity, beaconStrength(r))
+  // Keep distant hits readable while still fading to zero at the edge.
+  return Math.max(glimpse, intensity ** 0.72, beaconStrength(r))
 }
 export function view(r: Round, id: number): Round {
   if (id === r.ghostId) return r
@@ -405,7 +407,7 @@ export function walk(p: Actor, c: Input, ghost: boolean, dt: number, board: Terr
   if (p.caught || p.down) return
   p.focus = !ghost && c.focus && (p.gold > 0 || p.battery > 0) && lampOn(p)
   p.lock = !ghost && c.lock
-  const pace = ghost ? (lit ? 4.45 : 3.27) : p.focus ? 1.95 : sprinting(p) ? 4.25 : 2.85
+  const pace = ghost ? (lit ? 4.45 : 3.27) : p.focus ? 2.9 : sprinting(p) ? 4.25 : 3.22
   const speed = (pace * dt) / Math.max(1, Math.hypot(c.x, c.y))
   if (!ghost && (c.u || c.v)) p.a = Math.atan2(c.v, c.u)
   else if (!p.lock && (c.x || c.y)) p.a = Math.atan2(c.y, c.x)
@@ -773,12 +775,14 @@ export function tick(r: Round, inputs: Map<number, Input>, dt: number, emit: Emi
   for (const k of team) if (!k.down) refill(r, k, dt, emit)
   stepBeacon(r, dt, emit)
   let beams = 0,
+    focusedHit = false,
     golden = false,
     strongest = 0
   for (const k of team) {
     const strength = beamStrength(k, g, board)
     if (strength > 0) {
       beams++
+      if (k.focus) focusedHit = true
       if (k.gold) golden = true
       strongest = Math.max(strongest, strength)
     }
@@ -793,8 +797,11 @@ export function tick(r: Round, inputs: Map<number, Input>, dt: number, emit: Emi
     // Even a brush with the edge breaks a grab. In a crowd, reward keeping the
     // ghost in the bright part of a beam while preserving the teamwork bonus.
     const power = crowded(r) ? 0.4 + 0.6 * strongest : 1
+    // Two keepers have fewer chances to cross beams. Reward a focused hit
+    // once per tick, without stacking the bonus on a Golden Lantern.
+    const bonus = golden ? 1.5 : r.goal === 3 && focusedHit ? 1.25 : 1
     const damage =
-      (100 * dt * power * (1 + Math.min(2, beams - 1) * 0.2) * (golden ? 1.5 : 1)) /
+      (100 * dt * power * (1 + Math.min(2, beams - 1) * 0.2) * bonus) /
       (r.variant === 'bay' ? bayLightSeconds : lightSeconds)[r.goal]
     const previous = r.hp
     r.hp = Math.max(0, previous - damage)

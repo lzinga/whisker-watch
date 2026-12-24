@@ -1,6 +1,6 @@
 import cats from './cats.json' with { type: 'json' }
 import type { Actor, Point } from './game.ts'
-import { keeperLabel } from './lantern.ts'
+import { keeperLabel, lowOil } from './lantern.ts'
 
 export const LOCATE_TIME = 2000
 export const LOCATE_COOLDOWN = 3000
@@ -99,12 +99,13 @@ export class TvLabels {
     for (const anchor of anchors) {
       const { keeper: k, x, y } = anchor
       const locating = now - (locators?.get(k.id) ?? -Infinity) < LOCATE_TIME
-      const text = k.caught || k.down || locating ? caption(k) : ''
+      const oil = lowOil(k) || k.refill > 0
+      const text = k.caught || k.down || locating || oil ? caption(k) : ''
       if (!text && !showSymbols) {
         this.choices.delete(k.id)
         continue
       }
-      const size = k.down ? font * 0.81 : font
+      const size = k.down ? font * 0.81 : oil && !k.caught ? Math.max(font, w / 88) : font
       let width = this.widths.get(text)
       if (width === undefined) {
         width = text ? measure(text, size) : 0
@@ -238,7 +239,8 @@ export class TvLabels {
       }
       c.beginPath()
       c.roundRect(x, y, w, h, h / 2)
-      c.fillStyle = locating ? tint : '#080e24ea'
+      const oil = !k.caught && !k.down && !locating && lowOil(k) && !k.refill
+      c.fillStyle = locating ? tint : oil ? (k.battery ? '#ffce61' : '#ff907b') : '#080e24ea'
       c.fill()
       c.lineWidth = Math.max(1, size * 0.06)
       c.strokeStyle = locating ? '#ffffff' : tint + '75'
@@ -247,12 +249,13 @@ export class TvLabels {
         c.save()
         c.translate(x + 0.22 * size, y + (h - 0.86 * size) / 2)
         c.scale((size * 0.86) / 24, (size * 0.86) / 24)
-        c.fillStyle = locating ? ink : tint
+        c.fillStyle = locating || oil ? ink : tint
         c.fill((icons[k.id] ??= new Path2D(markers[k.id].path)), 'evenodd')
         c.restore()
       }
       c.font = '1000 ' + size + 'px Nunito'
-      c.fillStyle = locating ? ink : k.caught ? '#ff9789' : k.down ? '#ffbbe3' : k.gold ? '#ffda75' : tint
+      c.fillStyle =
+        locating || oil ? ink : k.caught ? '#ff9789' : k.down ? '#ffbbe3' : k.gold ? '#ffda75' : tint
       c.fillText(text, x + size * (showSymbols ? 1.28 : 0.41), y + h / 2 + size * 0.04)
     }
     c.restore()

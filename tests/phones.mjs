@@ -268,8 +268,16 @@ try {
   await shot(tv, 'ready')
   await a.click('#phoneStart')
   await tv.waitForSelector('#skipIntro:visible')
-  assert.ok(await b.locator('#skipIntro').isHidden())
-  await a.tap('#skipIntro')
+  for (const phone of [a, b]) {
+    await phone.waitForSelector('body.watchTV')
+    assert.equal(
+      await phone
+        .locator('.screen:visible, #hud:visible, #tools:visible, #backdrop:visible, canvas:visible')
+        .count(),
+      0,
+    )
+  }
+  await tv.click('#skipIntro')
   await tv.waitForSelector('#skipIntro', { state: 'hidden' })
   await tv.waitForSelector('#hud:visible')
   await a.waitForSelector('#pounce:visible')
@@ -277,6 +285,8 @@ try {
   await tv.waitForTimeout(400)
   await shot(tv, 'gallery')
   await b.waitForSelector('body.controller #padCard:visible')
+  assert.ok(await b.locator('#meter').isHidden())
+  assert.ok(await b.locator('#mission').isHidden())
   for (const id of ['move', 'aim']) {
     const box = await b.locator('#' + id).boundingBox()
     assert.ok(box.x > 0 && box.x + box.width < 740)
@@ -365,7 +375,9 @@ try {
   await b.mouse.up()
   await b.waitForSelector('#move.held', { state: 'detached' })
   await tv.click('#pauseBtn')
-  await a.waitForSelector('#roundOver:visible')
+  await tv.waitForSelector('#roundOver:visible')
+  await a.waitForSelector('body.watchTV')
+  await b.waitForSelector('body.watchTV')
   await tv.click('#again')
   await a.waitForSelector('#pounce:visible')
   // Give the reconnect its own round clock. Screenshot capture under
